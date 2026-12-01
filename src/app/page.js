@@ -132,16 +132,7 @@ export default function HomePage() {
             {/* Managed Valkey */}
             <article className="card product-card soon">
               <div className="product-icon">
-                <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
-                  <defs>
-                    <linearGradient id="pg2" x1="0" y1="0" x2="32" y2="32">
-                      <stop offset="0%" stopColor="#665ef1" />
-                      <stop offset="100%" stopColor="#7b0ff0" />
-                    </linearGradient>
-                  </defs>
-                  <rect x="5" y="5" width="22" height="22" rx="6" stroke="url(#pg2)" strokeWidth="2.4" />
-                  <path d="M11 16h10M16 11v10" stroke="url(#pg2)" strokeWidth="2.4" strokeLinecap="round" />
-                </svg>
+                <img src="/valkey-logo.png" alt="Valkey logo" className="product-logo-img" />
               </div>
 
               <h3 className="product-title">Managed Valkey</h3>
