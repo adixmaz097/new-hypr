@@ -32,9 +32,9 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
-  font-family: var(--font-firjar);
+  font-family: var(--font-sans);
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.08em;
   white-space: nowrap;
   background: var(--grad-text);
@@ -805,15 +805,15 @@
   gap: 4px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 0;
   margin-top: 28px;
 }
 
 .pricing-toggle button {
   padding: 9px 22px;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 13.5px;
-  font-weight: 700;
+  font-weight: 550;
   color: var(--muted);
   transition: background 0.18s ease, color 0.18s ease;
 }
