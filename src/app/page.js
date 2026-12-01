@@ -114,6 +114,7 @@ export default function HomePage() {
 
       {/* ---------- HERO ---------- */}
       <section className="hero">
+        <div className="hero-bg" />
         <div className="hero-glow" />
         <div className="hero-grid-bg" />
 
