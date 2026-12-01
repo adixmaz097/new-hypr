@@ -3,36 +3,26 @@
 import { useEffect, useRef } from "react";
 
 /*
- * Nucleus: 3D particle sphere on a lightweight HTML5 canvas.
- * Motion.dev-style fine grain: ~2400 tiny dots + sparse glowing "stars"
- * + a bright band locked to the sphere that sweeps as it rotates.
- * Pure requestAnimationFrame — no 3D library. All heavy data is
- * precomputed once; the per-frame loop is cheap math + fillRect/drawImage.
+ * Motion.dev-hero-style particle sphere, white edition.
+ * ~3200 fine grain dots + ~220 scattered dust motes + sparse glowing stars
+ * + a bright band locked to the sphere body that sweeps as it rotates.
+ * Smooth time-based rotation (dt-driven, display-rate independent).
+ * Pure HTML5 canvas — no 3D library. Heavy data precomputed once;
+ * per-frame work is cheap math + batched fillRect/drawImage.
  */
 
-const N = 2400;
+const N = 3200;
+const DUST = 220;
+const TOTAL = N + DUST;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const TILT_X = 0.38;
+const TILT_X = 0.32;
+const ROT_SPEED = (Math.PI * 2) / 48; // one slow, smooth lap every 48s
 
-// palette (spec colours)
-const COLORS = ["#00e599", "#06b6d4", "#7c3aed"]; // emerald, cyan, violet
-const RGB = ["0,229,153", "6,182,212", "124,58,237"];
-
-// ----- precomputed point data (module scope, deterministic) -----
-const PTS = new Float32Array(N * 3);
-const SIZE_BASE = new Float32Array(N);
-const ALPHA0 = new Float32Array(N);
-const PHASE = new Float32Array(N);
-const GLOW = new Uint8Array(N);
-const COLOR_LISTS = [[], [], []];
+const PTS = new Float32Array(TOTAL * 3);
+const SIZE_BASE = new Float32Array(TOTAL);
+const ALPHA0 = new Float32Array(TOTAL);
+const PHASE = new Float32Array(TOTAL);
 const GLOW_LIST = [];
-
-// band plane (locked to the sphere body -> sweeps as the sphere rotates)
-const BN = (() => {
-  const v = [0.45, 0.84, 0.3];
-  const l = Math.hypot(v[0], v[1], v[2]);
-  return [v[0] / l, v[1] / l, v[2] / l];
-})();
 
 const hash = (i) => {
   let x = (i + 1) * 2654435761;
@@ -42,43 +32,59 @@ const hash = (i) => {
   return (x >>> 0) / 4294967296;
 };
 
-for (let i = 0; i < N; i++) {
-  const y = 1 - (i / (N - 1)) * 2;
-  const r = Math.sqrt(1 - y * y);
-  const th = GOLDEN_ANGLE * i;
-  const x = Math.cos(th) * r;
-  const z = Math.sin(th) * r;
+// bright band plane, locked to the sphere body (sweeps as the sphere rotates)
+const BN = (() => {
+  const v = [0.42, 0.86, 0.28];
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return [v[0] / l, v[1] / l, v[2] / l];
+})();
+
+for (let i = 0; i < TOTAL; i++) {
+  let x, y, z, r3;
+  if (i < N) {
+    // Fibonacci sphere
+    y = 1 - (i / (N - 1)) * 2;
+    r3 = Math.sqrt(1 - y * y);
+    const th = GOLDEN_ANGLE * i;
+    x = Math.cos(th) * r3;
+    z = Math.sin(th) * r3;
+  } else {
+    // dust motes: thin scattered shell just outside the sphere
+    y = 2 * hash(i) - 1;
+    const th = hash(i + 31) * Math.PI * 2;
+    r3 = Math.sqrt(1 - y * y);
+    const rad = 1.03 + hash(i + 61) * 0.26;
+    x = Math.cos(th) * r3 * rad;
+    z = Math.sin(th) * r3 * rad;
+    y *= rad;
+  }
   PTS[i * 3] = x;
   PTS[i * 3 + 1] = y;
   PTS[i * 3 + 2] = z;
 
-  const ci = y > 0.38 ? 2 : y < -0.38 ? 0 : 1;
-  COLOR_LISTS[ci].push(i);
-
-  // sparse glow stars (~7%)
-  const isGlow = i % 14 === 3;
-  GLOW[i] = isGlow ? 1 : 0;
-  if (isGlow) GLOW_LIST.push(i);
-
-  SIZE_BASE[i] = 0.72 + hash(i) * 0.55;
+  SIZE_BASE[i] = 0.62 + hash(i) * 0.78;
   PHASE[i] = hash(i + 9991) * Math.PI * 2;
 
-  // bright band: boost alpha near the body-space band plane
   const bn = x * BN[0] + y * BN[1] + z * BN[2];
   const boost = 1 + 1.15 * Math.exp(-(bn * bn) / 0.03);
-  ALPHA0[i] = Math.min(0.92, (0.12 + 0.3 * boost) * (0.85 + 0.3 * hash(i + 77)));
+  if (i < N) {
+    ALPHA0[i] = Math.min(0.95, (0.14 + 0.34 * boost) * (0.82 + 0.36 * hash(i + 77)));
+    if (i % 17 === 5) GLOW_LIST.push(i); // sparse glow stars (~6%)
+  } else {
+    ALPHA0[i] = 0.05 + 0.16 * hash(i + 55); // dust: faint
+  }
 }
 
 /* soft radial glow sprite — drawn once, blitted for glow stars (fast) */
-function makeSprite(rgb, size) {
+function makeSprite(size) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const g = c.getContext("2d");
   const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grd.addColorStop(0, `rgba(${rgb},0.9)`);
-  grd.addColorStop(0.22, `rgba(${rgb},0.34)`);
-  grd.addColorStop(0.55, `rgba(${rgb},0.1)`);
-  grd.addColorStop(1, `rgba(${rgb},0)`);
+  grd.addColorStop(0, "rgba(255,255,255,0.95)");
+  grd.addColorStop(0.2, "rgba(220,235,255,0.38)");
+  grd.addColorStop(0.55, "rgba(190,215,255,0.12)");
+  grd.addColorStop(1, "rgba(180,210,255,0)");
   g.fillStyle = grd;
   g.fillRect(0, 0, size, size);
   return c;
@@ -93,10 +99,11 @@ export default function ParticleSphere() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return undefined;
 
-    const sprites = RGB.map((rgb) => makeSprite(rgb, 64));
+    const sprite = makeSprite(64);
 
     let rafId = 0;
     let rotY = 0;
+    let last = performance.now();
     let W = 0;
     let H = 0;
     let R = 100;
@@ -112,7 +119,7 @@ export default function ParticleSphere() {
       canvas.width = Math.max(1, Math.round(W * dpr));
       canvas.height = Math.max(1, Math.round(H * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      R = Math.min(W, H) * 0.42;
+      R = Math.min(W, H) * 0.46;
     };
 
     const drawFrame = (time) => {
@@ -121,48 +128,44 @@ export default function ParticleSphere() {
 
       ctx.clearRect(0, 0, W, H);
 
-      // ambient halo behind the sphere
-      const halo = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.3);
-      halo.addColorStop(0, "rgba(6,182,212,0.10)");
-      halo.addColorStop(0.6, "rgba(96,110,240,0.05)");
-      halo.addColorStop(1, "rgba(124,58,237,0)");
+      // soft cool atmosphere behind the sphere
+      const halo = ctx.createRadialGradient(cx, cy, R * 0.35, cx, cy, R * 1.35);
+      halo.addColorStop(0, "rgba(150,180,255,0.12)");
+      halo.addColorStop(0.62, "rgba(120,150,255,0.05)");
+      halo.addColorStop(1, "rgba(110,140,255,0)");
       ctx.fillStyle = halo;
       ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.3, 0, Math.PI * 2);
+      ctx.arc(cx, cy, R * 1.35, 0, Math.PI * 2);
       ctx.fill();
 
       const cosY = Math.cos(rotY);
       const sinY = Math.sin(rotY);
-      const dotScale = R / 100;
+      const dotScale = R / 110;
 
-      // ----- tiny dots, batched per colour (one fillStyle switch each) -----
-      for (let c = 0; c < 3; c++) {
-        ctx.fillStyle = COLORS[c];
-        const list = COLOR_LISTS[c];
-        for (let k = 0; k < list.length; k++) {
-          const i = list[k];
-          const x = PTS[i * 3];
-          const y = PTS[i * 3 + 1];
-          const z = PTS[i * 3 + 2];
+      // ----- fine grain: one fillStyle, per-dot depth alpha (fast) -----
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < TOTAL; i++) {
+        const x = PTS[i * 3];
+        const y = PTS[i * 3 + 1];
+        const z = PTS[i * 3 + 2];
 
-          const x1 = x * cosY + z * sinY;
-          const z1 = -x * sinY + z * cosY;
-          const y2 = y * cosX - z1 * sinX;
-          const z2 = y * sinX + z1 * cosX;
+        const x1 = x * cosY + z * sinY;
+        const z1 = -x * sinY + z * cosY;
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
 
-          const f = (z2 + 1) / 2;
-          const rad = SIZE_BASE[i] * (0.5 + 0.85 * f) * dotScale;
-          ctx.globalAlpha = Math.min(1, ALPHA0[i] * (0.2 + 0.85 * f));
-          ctx.fillRect(
-            Math.round(cx + x1 * R - rad * 0.5),
-            Math.round(cy + y2 * R - rad * 0.5),
-            Math.max(1, rad),
-            Math.max(1, rad)
-          );
-        }
+        const f = (z2 + 1) / 2;
+        const rad = SIZE_BASE[i] * (0.5 + 0.85 * f) * dotScale;
+        ctx.globalAlpha = Math.min(1, ALPHA0[i] * (0.16 + 0.88 * f));
+        ctx.fillRect(
+          Math.round(cx + x1 * R - rad * 0.5),
+          Math.round(cy + y2 * R - rad * 0.5),
+          Math.max(1, rad),
+          Math.max(1, rad)
+        );
       }
 
-      // ----- glow stars: soft sprite halo + tiny twinkle -----
+      // ----- glow stars: cached white sprite + subtle twinkle -----
       for (let k = 0; k < GLOW_LIST.length; k++) {
         const i = GLOW_LIST[k];
         const x = PTS[i * 3];
@@ -175,20 +178,21 @@ export default function ParticleSphere() {
         const z2 = y * sinX + z1 * cosX;
 
         const f = (z2 + 1) / 2;
-        if (f < 0.3) continue;
-        const tw = 0.82 + 0.18 * Math.sin(time * 0.0016 + PHASE[i]);
-        const s = SIZE_BASE[i] * (4.2 + 6.5 * f) * dotScale * 2.2;
-        const ci = y > 0.38 ? 2 : y < -0.38 ? 0 : 1;
-        ctx.globalAlpha = Math.min(1, (0.22 + 0.6 * f) * tw);
-        ctx.drawImage(sprites[ci], cx + x1 * R - s / 2, cy + y2 * R - s / 2, s, s);
+        if (f < 0.32) continue;
+        const tw = 0.82 + 0.18 * Math.sin(time * 0.0015 + PHASE[i]);
+        const s = SIZE_BASE[i] * (4.5 + 7 * f) * dotScale * 2.2;
+        ctx.globalAlpha = Math.min(1, (0.25 + 0.62 * f) * tw);
+        ctx.drawImage(sprite, cx + x1 * R - s / 2, cy + y2 * R - s / 2, s, s);
       }
 
       ctx.globalAlpha = 1;
     };
 
-    const loop = (time) => {
-      rotY += 0.0035;
-      drawFrame(time);
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      rotY += ROT_SPEED * dt; // smooth, frame-rate independent
+      drawFrame(now);
       rafId = requestAnimationFrame(loop);
     };
 
