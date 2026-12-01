@@ -2,7 +2,7 @@
 .dash {
   min-height: calc(100vh - var(--nav-h));
   background:
-    radial-gradient(900px 420px at 80% -10%, rgba(0, 229, 153, 0.07), transparent 65%),
+    radial-gradient(900px 420px at 80% -10%, rgba(99, 103, 237, 0.07), transparent 65%),
     radial-gradient(700px 380px at 8% 30%, rgba(139, 92, 246, 0.06), transparent 65%),
     var(--bg);
   padding-bottom: 90px;
@@ -41,7 +41,7 @@
   gap: 9px;
   padding: 8px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(0, 229, 153, 0.35);
+  border: 1px solid rgba(99, 103, 237, 0.35);
   background: var(--accent-soft);
   color: var(--accent);
   font-family: var(--font-mono);

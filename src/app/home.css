@@ -12,9 +12,9 @@
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(720px 380px at 50% -6%, rgba(0, 229, 153, 0.13), transparent 65%),
+    radial-gradient(720px 380px at 50% -6%, rgba(99, 103, 237, 0.13), transparent 65%),
     radial-gradient(560px 320px at 82% 18%, rgba(139, 92, 246, 0.1), transparent 65%),
-    radial-gradient(520px 300px at 12% 30%, rgba(34, 211, 238, 0.08), transparent 65%);
+    radial-gradient(520px 300px at 12% 30%, rgba(85, 169, 255, 0.08), transparent 65%);
   animation: glowPulse 7s ease-in-out infinite;
 }
 
@@ -118,7 +118,7 @@
 
 .product-card.live {
   background:
-    radial-gradient(420px 200px at 100% 0%, rgba(0, 229, 153, 0.09), transparent 70%),
+    radial-gradient(420px 200px at 100% 0%, rgba(99, 103, 237, 0.09), transparent 70%),
     var(--card);
 }
 
@@ -223,7 +223,7 @@
   align-items: center;
   justify-content: center;
   background: var(--accent-soft);
-  border: 1px solid rgba(0, 229, 153, 0.22);
+  border: 1px solid rgba(99, 103, 237, 0.22);
   color: var(--accent);
 }
 
@@ -259,7 +259,7 @@
 }
 .chip.accent {
   color: var(--accent);
-  border-color: rgba(0, 229, 153, 0.3);
+  border-color: rgba(99, 103, 237, 0.3);
 }
 
 /* ================= quickstart ================= */
@@ -288,7 +288,7 @@
   transition: border-color 0.2s ease, transform 0.2s ease;
 }
 .bench-card:hover {
-  border-color: rgba(0, 229, 153, 0.4);
+  border-color: rgba(99, 103, 237, 0.4);
   transform: translateY(-2px);
 }
 
@@ -342,7 +342,7 @@
 }
 .pricing-toggle button.active {
   background: var(--accent);
-  color: #04120c;
+  color: #ffffff;
 }
 
 .pricing-grid {
@@ -362,11 +362,11 @@
 }
 
 .price-card.popular {
-  border-color: rgba(0, 229, 153, 0.45);
+  border-color: rgba(99, 103, 237, 0.45);
   background:
-    radial-gradient(360px 180px at 50% 0%, rgba(0, 229, 153, 0.08), transparent 70%),
+    radial-gradient(360px 180px at 50% 0%, rgba(99, 103, 237, 0.08), transparent 70%),
     var(--card);
-  box-shadow: 0 0 0 1px rgba(0, 229, 153, 0.18), 0 24px 60px rgba(0, 229, 153, 0.07);
+  box-shadow: 0 0 0 1px rgba(99, 103, 237, 0.18), 0 24px 60px rgba(99, 103, 237, 0.07);
 }
 
 .popular-tag {
@@ -377,7 +377,7 @@
   padding: 5px 16px;
   border-radius: 999px;
   background: var(--accent);
-  color: #04120c;
+  color: #ffffff;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.12em;

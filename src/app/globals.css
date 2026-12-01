@@ -3,6 +3,29 @@
    Deep dark Neon / Linear-inspired theme
    ============================================================ */
 
+/* ---------- Firjar (logo wordmark typeface — SIL OFL, Mestara Type) ---------- */
+@font-face {
+  font-family: "Firjar";
+  src: url("/fonts/Firjar-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Firjar";
+  src: url("/fonts/Firjar-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Firjar";
+  src: url("/fonts/Firjar-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   /* surfaces */
   --bg: #0b0d0e;
@@ -12,12 +35,12 @@
   --border: #23282d;
   --border-strong: #2e353c;
 
-  /* brand */
-  --accent: #00e599;
-  --accent-soft: rgba(0, 229, 153, 0.12);
-  --accent-glow: rgba(0, 229, 153, 0.25);
-  --cyan: #22d3ee;
-  --violet: #8b5cf6;
+  /* brand — sampled from the HyprVector hexagon logo */
+  --accent: #6367ed;
+  --accent-soft: rgba(99, 103, 237, 0.12);
+  --accent-glow: rgba(99, 103, 237, 0.25);
+  --cyan: #55a5ff;
+  --violet: #8b3ef0;
   --danger: #f87171;
   --warn: #fbbf24;
 
@@ -26,15 +49,16 @@
   --muted: #8b95a1;
   --faint: #5c6672;
 
-  /* gradient */
-  --grad: linear-gradient(135deg, #00e599 0%, #22d3ee 50%, #8b5cf6 100%);
-  --grad-text: linear-gradient(100deg, #00e599, #22d3ee 45%, #a78bfa);
+  /* gradient — matches the logo: light blue → indigo → violet */
+  --grad: linear-gradient(120deg, #55a5ff 0%, #665ef1 50%, #7b0ff0 100%);
+  --grad-text: linear-gradient(100deg, #6aa9ff, #665ef1 45%, #9d3ef2);
 
   /* type */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     Helvetica, Arial, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono",
     Menlo, monospace;
+  --font-firjar: "Firjar", "Inter", -apple-system, "Segoe UI", sans-serif;
 
   /* layout */
   --nav-h: 68px;
@@ -100,7 +124,7 @@ ol {
 }
 
 ::selection {
-  background: rgba(0, 229, 153, 0.25);
+  background: rgba(99, 103, 237, 0.25);
   color: var(--text);
 }
 
@@ -161,12 +185,12 @@ ol {
 
 .btn-primary {
   background: var(--accent);
-  color: #04120c;
-  box-shadow: 0 0 0 1px rgba(0, 229, 153, 0.4), 0 8px 24px rgba(0, 229, 153, 0.18);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(99, 103, 237, 0.4), 0 8px 24px rgba(99, 103, 237, 0.18);
 }
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 0 0 1px rgba(0, 229, 153, 0.6), 0 12px 32px rgba(0, 229, 153, 0.3);
+  box-shadow: 0 0 0 1px rgba(99, 103, 237, 0.6), 0 12px 32px rgba(99, 103, 237, 0.3);
 }
 
 .btn-ghost {
@@ -216,7 +240,7 @@ ol {
 
 .badge-live {
   color: var(--accent);
-  border-color: rgba(0, 229, 153, 0.35);
+  border-color: rgba(99, 103, 237, 0.35);
   background: var(--accent-soft);
 }
 
@@ -278,7 +302,7 @@ ol {
 .textarea:focus,
 .select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(0, 229, 153, 0.15);
+  box-shadow: 0 0 0 3px rgba(99, 103, 237, 0.15);
 }
 
 .input::placeholder,
@@ -366,7 +390,7 @@ ol {
 }
 
 .tok-str {
-  color: #7ee7c2;
+  color: #8ab8ff;
 }
 .tok-com {
   color: var(--faint);
@@ -376,7 +400,7 @@ ol {
   color: #c4b5fd;
 }
 .tok-fn {
-  color: #7dd3fc;
+  color: #9d8cff;
 }
 .tok-num {
   color: #fbbf24;
@@ -483,10 +507,23 @@ section[id] {
   letter-spacing: -0.02em;
 }
 
-.nav-logo-mark {
-  width: 30px;
-  height: 30px;
+.nav-logo-img {
+  width: 36px;
+  height: 36px;
   flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.nav-logo-word {
+  font-family: var(--font-firjar);
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: 0.015em;
+  line-height: 1;
+}
+
+.hv-white {
+  color: #ffffff;
 }
 
 .nav-links {
@@ -563,7 +600,7 @@ section[id] {
   overflow: hidden;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  background: linear-gradient(90deg, rgba(0, 229, 153, 0.05), rgba(139, 92, 246, 0.05));
+  background: linear-gradient(90deg, rgba(99, 103, 237, 0.05), rgba(139, 92, 246, 0.05));
   padding: 15px 0;
   white-space: nowrap;
 }
