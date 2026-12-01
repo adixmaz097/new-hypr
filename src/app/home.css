@@ -7,7 +7,7 @@
   overflow: hidden;
 }
 
-/* ================= hero sphere (Motion + canvas — motion.dev style) ================= */
+/* ================= atomic structure (Motion + JS 3D projection + canvas) ================= */
 .atom-stage {
   position: relative;
   width: min(560px, 100%);
@@ -15,10 +15,168 @@
   margin: 0 auto;
 }
 
+/* ----- glowing orbit rings (static projected circles, layered strokes) ----- */
+.atom-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: 10;
+  animation: fadeIn 0.9s ease both;
+}
+
+/* ----- electrons: JS positions these every frame (transform only) ----- */
+.electron3d {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 180px;
+  height: 64px;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  will-change: transform;
+}
+
+/* glowing dot exactly on the orbit path */
+.electron-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow:
+    0 0 14px color-mix(in srgb, var(--accent) 85%, transparent),
+    0 0 30px color-mix(in srgb, var(--accent) 40%, transparent),
+    0 0 0 4.5px color-mix(in srgb, var(--accent) 15%, transparent);
+  animation: dotPulse 2.6s ease-in-out infinite;
+}
+
+/* ----- high-contrast pill cards (hang below their dot; centered by width/margin — Motion owns transform) ----- */
+.pill {
+  position: absolute;
+  top: calc(50% + 13px);
+  left: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+  text-align: center;
+}
+[data-theme="light"] .pill {
+  box-shadow: 0 12px 30px rgba(30, 41, 59, 0.16);
+}
+
+/* pin connector: dot -> pill */
+.pill::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  margin-left: -1px;
+  width: 2px;
+  height: 12px;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.pill-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pill-name {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.pill-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #16a34a;
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+
+.pill-live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 6px #22c55e;
+  animation: dotPulse 2s ease-in-out infinite;
+}
+
+.pill-sub {
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* one-line tooltip on hover */
+.pill-tip {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translate(-50%, 4px);
+  opacity: 0;
+  pointer-events: none;
+  background: var(--text);
+  color: var(--bg);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  z-index: 5;
+}
+.pill:hover .pill-tip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+@media (hover: none) {
+  .pill-tip {
+    display: none;
+  }
+}
+
+/* ----- center nucleus: small white particle sphere on a dark cosmos disc ----- */
+.atom-nucleus {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(236px, 44%);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+}
+
 /* dark cosmos disc — white grain pops on it in both themes */
 .atom-cosmos {
   position: absolute;
-  inset: 1%;
+  inset: -10%;
   border-radius: 50%;
   background: radial-gradient(
     circle at 50% 42%,
@@ -26,27 +184,15 @@
     rgba(10, 12, 30, 0.92) 40%,
     rgba(12, 14, 36, 0.55) 62%,
     rgba(14, 16, 40, 0.18) 76%,
-    transparent 86%
+    transparent 88%
   );
-  box-shadow: 0 0 90px rgba(86, 110, 240, 0.22);
-  z-index: 1;
-  animation: fadeIn 1s ease both;
+  box-shadow: 0 0 44px rgba(86, 110, 240, 0.2);
+  pointer-events: none;
 }
 [data-theme="light"] .atom-cosmos {
   box-shadow:
-    0 30px 90px rgba(30, 41, 59, 0.28),
-    0 0 90px rgba(86, 110, 240, 0.18);
-}
-
-/* the particle sphere fills the disc */
-.atom-nucleus {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(520px, 96%);
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  z-index: 2;
+    0 16px 44px rgba(30, 41, 59, 0.22),
+    0 0 44px rgba(86, 110, 240, 0.14);
 }
 
 .sphere-canvas {
@@ -66,21 +212,42 @@
   -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #ffffff;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 800;
   letter-spacing: -0.01em;
-  padding: 5.5px 13px;
+  padding: 4.5px 11px;
   border-radius: 999px;
   white-space: nowrap;
-  box-shadow: 0 0 20px rgba(140, 170, 255, 0.25);
+  box-shadow: 0 0 16px rgba(140, 170, 255, 0.25);
 }
 
+/* ----- keyframes (transform / opacity only — 60fps) ----- */
 @keyframes fadeIn {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes dotPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .electron-dot,
+  .pill-live-dot,
+  .atom-rings {
+    animation: none !important;
   }
 }
 
