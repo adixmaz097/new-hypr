@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import ParticleSphere from "./ParticleSphere";
 
 /* ---------- orbit data (per spec) ---------- */
 
@@ -54,6 +55,8 @@ function Electron({ pos, name, sub, live, tip }) {
       {/* counter-rotation keeps the pill upright while orbiting */}
       <div className="electron-counter">
         <div className="electron-upright">
+          {/* glowing dot sitting exactly on the orbit ring */}
+          <span className="electron-dot" />
           <motion.div
             className="pill"
             whileHover={{ scale: 1.06 }}
@@ -61,7 +64,12 @@ function Electron({ pos, name, sub, live, tip }) {
           >
             <div className="pill-row">
               <strong className="pill-name">{name}</strong>
-              {live ? <span className="pill-live">LIVE</span> : null}
+              {live ? (
+                <span className="pill-live">
+                  <span className="pill-live-dot" />
+                  LIVE
+                </span>
+              ) : null}
             </div>
             <span className="pill-sub">{sub}</span>
             <span className="pill-tip">{tip}</span>
@@ -100,15 +108,11 @@ export default function AtomicStructure() {
           </div>
         </div>
 
-        {/* ---------- center nucleus — "AI Agent" / "Core" ---------- */}
-        <motion.div
-          className="atom-nucleus"
-          animate={{ scale: [1, 1.055, 1] }}
-          transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-        >
-          <span className="nucleus-label">AI Agent</span>
-          <span className="nucleus-sub">Core</span>
-        </motion.div>
+        {/* ---------- center nucleus — 3D particle sphere + "AI Agent" badge ---------- */}
+        <div className="atom-nucleus">
+          <ParticleSphere />
+          <span className="nucleus-badge">AI Agent</span>
+        </div>
       </div>
     </motion.div>
   );
