@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
-import { findUserByApiKey, addVectorsUsed } from "@/lib/keys-store";
+import { requireApiKey, requireSession, scopeCollectionName } from "@/lib/authMiddleware";
+import { addVectorsUsed } from "@/lib/authStore";
 import { checkRateLimit, RATE_LIMIT } from "@/lib/rate-limit";
+import { SESSION_COOKIE, verifySession } from "@/lib/session";
+import { findUserById } from "@/lib/authStore";
 
 export const dynamic = "force-dynamic";
 
 const UPSTREAM = (process.env.HYPRVECTOR_URL || "http://127.0.0.1:6333").replace(/\/+$/, "");
 const INTERNAL_KEY = process.env.HYPRVECTOR_INTERNAL_KEY || "hv-internal-dev-key";
-
-const BEARER_RE = /^Bearer\s+(hv-sk-[0-9a-f]{32})$/i;
 
 function apiError(status, code, message, extra) {
   return NextResponse.json({ error: code, message, ...(extra || {}) }, { status });
@@ -20,43 +21,80 @@ function countPoints(body) {
   return 0;
 }
 
+function rateLimited(rate) {
+  const retryAfter = Math.max(1, Math.ceil(rate.retryAfterMs / 1000));
+  return NextResponse.json(
+    {
+      error: "rate_limited",
+      message: `Rate limit exceeded (${RATE_LIMIT.RATE_MAX} req/min). Retry in ${retryAfter}s.`,
+      retryAfter,
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(retryAfter),
+        "X-RateLimit-Limit": String(RATE_LIMIT.RATE_MAX),
+      },
+    }
+  );
+}
+
+async function authenticate(request) {
+  // Primary: "Authorization: Bearer hv-sk-..." (hash-verified, per-key 60 req/min)
+  const authHeader = request.headers.get("authorization") || "";
+  if (/^Bearer\s+hv-sk-/i.test(authHeader)) {
+    const auth = await requireApiKey(request);
+    if (auth.error) return { error: auth.error };
+    return { user: auth.user, rate: auth.rate };
+  }
+
+  // Fallback: signed session cookie (the dashboard's own calls)
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const payload = token ? verifySession(token) : null;
+  const user = payload ? findUserById(payload.uid) : null;
+  if (!user) {
+    return {
+      error: apiError(
+        401,
+        "unauthorized",
+        "Missing or malformed Authorization header. Use: Authorization: Bearer hv-sk-..."
+      ),
+    };
+  }
+  const rate = checkRateLimit(`u:${user.id}`);
+  if (!rate.ok) return { error: rateLimited(rate) };
+  return { user, rate };
+}
+
 async function handle(request, context) {
   const params = (context && context.params) || {};
   const segments = Array.isArray(params.path) ? params.path : [];
 
-  // ---- 1. Validate "Authorization: Bearer hv-sk-..." ----
-  const auth = request.headers.get("authorization") || "";
-  const m = auth.match(BEARER_RE);
-  if (!m) {
-    return apiError(401, "unauthorized", "Missing or malformed Authorization header. Use: Authorization: Bearer hv-sk-...");
-  }
-  const user = findUserByApiKey(m[1]);
-  if (!user) {
-    return apiError(401, "unauthorized", "Invalid or revoked API key.");
-  }
+  // ---- 1. Auth: Bearer API key or session cookie ----
+  const auth = await authenticate(request);
+  if (auth.error) return auth.error;
+  const { user, rate } = auth;
 
-  // ---- 2. Per-key rate limiter (60 req/min) ----
-  const rate = checkRateLimit(user.apiKey);
-  if (!rate.ok) {
-    const retryAfter = Math.max(1, Math.ceil(rate.retryAfterMs / 1000));
-    return NextResponse.json(
-      { error: "rate_limited", message: `Rate limit exceeded (${RATE_LIMIT.RATE_MAX} req/min). Retry in ${retryAfter}s.`, retryAfter },
-      { status: 429, headers: { "Retry-After": String(retryAfter), "X-RateLimit-Limit": String(RATE_LIMIT.RATE_MAX) } }
-    );
-  }
-
-  // ---- 3. Per-user collection isolation: u{userId}_{collectionName} ----
+  // ---- 2. Per-user collection isolation: u{userId}_{collectionName} ----
   const target = [...segments];
   const isCollections = target[0] === "collections";
-  const prefix = `u${user.userId}_`;
+  const prefix = `u${user.id}_`;
   if (isCollections && target.length >= 2) {
-    target[1] = prefix + target[1];
+    const scoped = scopeCollectionName(user.id, target[1]);
+    if (!scoped) {
+      return apiError(
+        400,
+        "bad_request",
+        "Invalid collection name. Use 1-64 characters: letters, digits, _ or -."
+      );
+    }
+    target[1] = scoped;
   }
 
   const qs = request.nextUrl.search || "";
   const url = `${UPSTREAM}/${target.map(encodeURIComponent).join("/")}${qs}`;
 
-  // ---- 4. Body handling + vectorLimit enforcement on upsert ----
+  // ---- 3. Body handling + vectorLimit enforcement on upsert ----
   const method = request.method.toUpperCase();
   let rawBody = null;
   if (!["GET", "HEAD", "DELETE"].includes(method)) {
@@ -91,7 +129,7 @@ async function handle(request, context) {
     }
   }
 
-  // ---- 5. Forward to the engine ----
+  // ---- 4. Forward to the engine ----
   let upstreamRes;
   try {
     upstreamRes = await fetch(url, {
@@ -110,12 +148,12 @@ async function handle(request, context) {
 
   const text = await upstreamRes.text();
 
-  // ---- 6. Track vectorsUsed after a successful upsert ----
+  // ---- 5. Track vectorsUsed after a successful upsert ----
   if (upstreamRes.ok && isUpsert && pointCount > 0) {
-    addVectorsUsed(user.userId, pointCount);
+    addVectorsUsed(user.id, pointCount);
   }
 
-  // ---- 7. Isolate + scrub collection names ----
+  // ---- 6. Isolate + scrub collection names ----
   // On the collection list endpoint, show ONLY this user's collections
   // (strip the u{userId}_ prefix). Everywhere else, scrub the prefix from
   // any collection name echoed back in the payload.

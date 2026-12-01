@@ -52,7 +52,9 @@ function Modal({ title, desc, onClose, children, footer }) {
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
-  const [email, setEmail] = useState("");
+  const [keys, setKeys] = useState([]);
+  const [keyName, setKeyName] = useState("");
+  const [rawOnce, setRawOnce] = useState(null);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [collections, setCollections] = useState([]);
@@ -85,9 +87,11 @@ export default function DashboardPage() {
   /* ---- boot: session check ---- */
   useEffect(() => {
     (async () => {
-      const { ok, data } = await api("/api/keys/me");
+      const { ok, data } = await api("/api/auth/me");
       if (ok && data?.user) {
         setUser(data.user);
+        const k = await api("/api/keys");
+        if (k.ok) setKeys(k.data?.keys || []);
       } else {
         setUser(null);
       }
@@ -133,40 +137,31 @@ export default function DashboardPage() {
     loadPoints(selected);
   }, [selected, loadPoints]);
 
-  /* ---- auth ---- */
+  /* ---- API keys (session-protected, raw key shown once) ---- */
   async function createKey(e) {
     e.preventDefault();
     setAuthBusy(true);
-    const { ok, data } = await api("/api/keys/create", {
+    const { ok, data } = await api("/api/keys", {
       method: "POST",
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ name: keyName }),
     });
     setAuthBusy(false);
-    if (ok && data?.user) {
-      setUser(data.user);
-      showToast("API key created — welcome to HyprVector Cloud.");
+    if (ok && data?.rawKey) {
+      setRawOnce(data.rawKey);
+      setKeyName("");
+      setModal("keyCreated");
+      const k = await api("/api/keys");
+      if (k.ok) setKeys(k.data?.keys || []);
+      showToast("API key created — copy it now, it is shown only once.");
     } else {
       showToast(data?.message || "Could not create API key.", "error");
     }
   }
 
-  async function regenerateKey() {
-    if (!user) return;
-    const { ok, data } = await api("/api/keys/create", {
-      method: "POST",
-      body: JSON.stringify({ email: user.email }),
-    });
-    if (ok && data?.user) {
-      setUser(data.user);
-      showToast("New API key generated. The old key is now inactive.");
-    } else showToast("Could not regenerate key.", "error");
-  }
-
-  async function revokeKey() {
-    const { ok } = await api("/api/keys/revoke", { method: "POST" });
+  async function revokeKey(id) {
+    const { ok, data } = await api(`/api/keys/${id}`, { method: "DELETE" });
     if (ok) {
-      setUser(null);
-      setCollections([]);
+      setKeys(data?.keys || []);
       showToast("API key revoked.");
     } else showToast("Could not revoke key.", "error");
   }
@@ -228,7 +223,7 @@ export default function DashboardPage() {
       setInsertForm({ id: "", text: "", payload: '{\n  "source": "manual"\n}' });
       showToast("Point upserted — embedding generated in ~3.25ms.");
       loadPoints(selected);
-      api("/api/keys/me").then(({ ok: kOk, data: kData }) => kOk && setUser(kData.user));
+      api("/api/auth/me").then(({ ok: kOk, data: kData }) => kOk && setUser(kData.user));
     } else {
       showToast(data?.message || "Upsert failed.", "error");
     }
@@ -261,19 +256,19 @@ export default function DashboardPage() {
     () => `import requests
 
 BASE = "${publicBase}"
-HEADERS = {"Authorization": "Bearer ${user?.apiKey || "hv-sk-..."}"}
+HEADERS = {"Authorization": "Bearer hv-sk-YOUR_KEY"}
 
 res = requests.get(f"{BASE}/collections", headers=HEADERS)
 print(res.json())`,
-    [publicBase, user]
+    [publicBase]
   );
 
   const connectJs = useMemo(
     () => `const res = await fetch("${publicBase}/collections", {
-  headers: { "Authorization": "Bearer ${user?.apiKey || "hv-sk-..."}" }
+  headers: { "Authorization": "Bearer hv-sk-YOUR_KEY" }
 });
 console.log(await res.json());`,
-    [publicBase, user]
+    [publicBase]
   );
 
   /* ---------------- render ---------------- */
@@ -301,33 +296,23 @@ console.log(await res.json());`,
               Cloud Dashboard
             </span>
             <h2>
-              Get your <span className="grad-text">free API key</span>
+              Welcome to <span className="grad-text">HyprVector</span>
             </h2>
             <p>
-              Enter your email — we&apos;ll generate a key instantly. 25,000 vectors, 5,000
-              queries/day, built-in AI embeddings. No credit card required.
+              Sign in to manage your collections and API keys. 25,000 vectors free,
+              built-in AI embeddings. No credit card required.
             </p>
-            <form className="auth-form" onSubmit={createKey}>
-              <div className="field">
-                <label htmlFor="auth-email">Work email</label>
-                <input
-                  id="auth-email"
-                  className="input"
-                  type="email"
-                  required
-                  placeholder="you@company.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-              <button className="btn btn-primary btn-block" type="submit" disabled={authBusy}>
-                {authBusy ? "Generating key…" : "Get Free API Key →"}
-              </button>
-            </form>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 10 }}>
+              <a className="btn btn-primary" href="/login">
+                Sign In →
+              </a>
+              <a className="btn btn-ghost" href="/signup">
+                Create Account
+              </a>
+            </div>
             <p className="auth-foot">
               By continuing you agree to our <a href="/terms" style={{ color: "var(--muted)", textDecoration: "underline" }}>Terms</a> and{" "}
               <a href="/privacy" style={{ color: "var(--muted)", textDecoration: "underline" }}>Privacy Policy</a>.
-              This demo uses a session cookie — GitHub / Google OAuth coming soon.
             </p>
           </div>
         </div>
@@ -401,26 +386,35 @@ console.log(await res.json());`,
             {/* API key manager */}
             <section className="panel">
               <div className="panel-head">
-                <h3 className="panel-title">API Key</h3>
-                <button className="btn btn-ghost btn-sm" type="button" onClick={() => setModal("connect")}>
-                  Connect Guide
-                </button>
-              </div>
-              <div className="panel-body">
-                <div className="key-row">
-                  <div className="key-value">{user.apiKey}</div>
-                  <CopyButton text={user.apiKey} label="Copy" />
-                  <button className="btn btn-ghost btn-sm" type="button" onClick={regenerateKey}>
-                    Regenerate
+                <h3 className="panel-title">API Keys</h3>
+                <div className="row-actions">
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => setModal("connect")}>
+                    Connect Guide
                   </button>
-                  <button className="btn btn-danger btn-sm" type="button" onClick={revokeKey}>
-                    Revoke
+                  <button className="btn btn-primary btn-sm" type="button" onClick={() => setModal("createKey")}>
+                    + Create Key
                   </button>
                 </div>
+              </div>
+              <div className="panel-body">
+                {keys.length === 0 ? (
+                  <div className="empty-note">
+                    No API keys yet. Create one — the raw key is shown once at creation.
+                  </div>
+                ) : (
+                  keys.map((k) => (
+                    <div key={k.id} className="key-row" style={{ marginBottom: 10 }}>
+                      <div className="key-value">{k.keyPrefix}••••••••••••</div>
+                      <span className="chip">{k.name}</span>
+                      <button className="btn btn-danger btn-sm" type="button" onClick={() => revokeKey(k.id)}>
+                        Revoke
+                      </button>
+                    </div>
+                  ))
+                )}
                 <div className="key-meta">
-                  <span>Created {new Date(user.createdAt).toLocaleDateString()}</span>
-                  <span>Format: hv-sk-•••• (32 hex)</span>
-                  <span>Bearer auth · constant-time</span>
+                  <span>Format: hv-sk-•••• (48 hex)</span>
+                  <span>Bearer auth · SHA-256 hashed at rest</span>
                 </div>
               </div>
             </section>
@@ -580,9 +574,13 @@ console.log(await res.json());`,
           <div className="field" style={{ marginTop: 15 }}>
             <label>API Key</label>
             <div className="key-row">
-              <div className="key-value">{user.apiKey}</div>
-              <CopyButton text={user.apiKey} label="Copy" />
+              <div className="key-value">
+                {keys[0] ? `${keys[0].keyPrefix}••••••••••••` : "Create a key first"}
+              </div>
             </div>
+            <p className="key-meta" style={{ marginTop: 8 }}>
+              <span>Keys are shown in full only once at creation — use your saved raw key in the Bearer header.</span>
+            </p>
           </div>
           <div className="modal-code">
             <div className="code-block">
@@ -606,6 +604,62 @@ console.log(await res.json());`,
                   <CodeHighlight code={connectJs} />
                 </code>
               </pre>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+
+      {modal === "createKey" ? (
+        <Modal
+          title="Create API Key"
+          desc="Name it so you can recognise it later. The raw key is shown once."
+          onClose={() => setModal(null)}
+          footer={
+            <>
+              <button className="btn btn-ghost" type="button" onClick={() => setModal(null)}>Cancel</button>
+              <button className="btn btn-primary" type="submit" form="create-key-form">Create Key</button>
+            </>
+          }
+        >
+          <form id="create-key-form" className="field" onSubmit={createKey}>
+            <label htmlFor="key-name">Key name</label>
+            <input
+              id="key-name"
+              className="input"
+              placeholder="e.g. production-agent"
+              value={keyName}
+              onChange={(e) => setKeyName(e.target.value)}
+            />
+          </form>
+        </Modal>
+      ) : null}
+
+      {modal === "keyCreated" && rawOnce ? (
+        <Modal
+          title="Copy your API key now"
+          desc="For security, the raw key is shown only once. Store it somewhere safe."
+          onClose={() => {
+            setModal(null);
+            setRawOnce(null);
+          }}
+          footer={
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => {
+                setModal(null);
+                setRawOnce(null);
+              }}
+            >
+              I saved it
+            </button>
+          }
+        >
+          <div className="field">
+            <label>Raw API key</label>
+            <div className="key-row">
+              <div className="key-value">{rawOnce}</div>
+              <CopyButton text={rawOnce} label="Copy" />
             </div>
           </div>
         </Modal>

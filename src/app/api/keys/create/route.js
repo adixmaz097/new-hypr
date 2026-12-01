@@ -1,37 +1,36 @@
 import { NextResponse } from "next/server";
-import { upsertUser, publicUser } from "@/lib/keys-store";
+import { requireSession } from "@/lib/authMiddleware";
+import { createApiKey, listApiKeys, publicUser } from "@/lib/authStore";
 
 export const dynamic = "force-dynamic";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
+/*
+ * Legacy alias for POST /api/keys (kept so older docs/clients keep working).
+ * Now requires a signed-in session — keys are never minted for arbitrary
+ * emails anymore.
+ */
 export async function POST(request) {
+  const auth = await requireSession(request);
+  if (auth.error) return auth.error;
+
   let body = {};
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { error: "bad_request", message: "JSON body expected." },
-      { status: 400 }
-    );
+    /* empty body is fine */
   }
 
-  const email = String(body.email || "").trim().toLowerCase();
-  if (!email || !EMAIL_RE.test(email)) {
-    return NextResponse.json(
-      { error: "bad_request", message: "A valid email address is required." },
-      { status: 400 }
-    );
+  const created = createApiKey(auth.user.id, body.name);
+  if (!created) {
+    return NextResponse.json({ error: "internal", message: "Could not create API key." }, { status: 500 });
   }
 
-  const user = upsertUser(email);
-
-  const res = NextResponse.json({ user: publicUser(user) }, { status: 201 });
-  res.cookies.set("hv_session", user.userId, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 30,
-  });
-  return res;
+  return NextResponse.json(
+    {
+      user: publicUser(auth.user),
+      keys: listApiKeys(auth.user.id),
+      rawKey: created.rawKey,
+    },
+    { status: 201 }
+  );
 }

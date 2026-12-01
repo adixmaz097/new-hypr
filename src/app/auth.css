@@ -1,0 +1,219 @@
+/* ================= auth pages (login / signup) — pure CSS3 ================= */
+.auth-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 18px;
+  background: var(--bg);
+  position: relative;
+  overflow-x: clip;
+}
+
+/* soft ambient glow behind the card (no blur filters) */
+.auth-page::before {
+  content: "";
+  position: absolute;
+  top: -180px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 640px;
+  height: 420px;
+  background: radial-gradient(closest-side, rgba(99, 103, 237, 0.16), transparent);
+  pointer-events: none;
+}
+
+.auth-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+  text-decoration: none;
+}
+.auth-top img {
+  width: 30px;
+  height: 30px;
+}
+.auth-wordmark {
+  font-family: var(--font-firjar);
+  font-size: 21px;
+  font-weight: 700;
+}
+.auth-wordmark .hv-white {
+  color: var(--text);
+}
+.auth-wordmark .hv-grad {
+  background: var(--grad-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.auth-card {
+  position: relative;
+  width: min(410px, 100%);
+  background: var(--card);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 34px 30px 28px;
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.12);
+}
+[data-theme="dark"] .auth-card {
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+}
+
+.auth-title {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+.auth-sub {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+  line-height: 1.65;
+}
+
+.auth-form {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.auth-field label {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.auth-field input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.auth-field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.auth-error {
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.1);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+}
+
+.auth-btn {
+  margin-top: 4px;
+  padding: 13px 18px;
+  border-radius: 11px;
+  border: none;
+  background: var(--grad);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.auth-btn:hover {
+  transform: translateY(-1px);
+}
+.auth-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+  color: var(--faint);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.auth-gh {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.auth-gh:hover {
+  border-color: var(--accent);
+}
+.auth-gh svg {
+  width: 19px;
+  height: 19px;
+}
+
+.auth-foot {
+  margin-top: 22px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.auth-foot a {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.auth-hint {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--faint);
+  line-height: 1.6;
+}
+
+@media (max-width: 430px) {
+  .auth-card {
+    padding: 26px 20px 22px;
+    border-radius: 15px;
+  }
+  .auth-title {
+    font-size: 20px;
+  }
+}

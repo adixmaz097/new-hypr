@@ -1,18 +1,12 @@
 import { NextResponse } from "next/server";
-import { findUserByUserId, publicUser } from "@/lib/keys-store";
+import { requireSession } from "@/lib/authMiddleware";
+import { publicUser, listApiKeys } from "@/lib/authStore";
 
 export const dynamic = "force-dynamic";
 
+/* Legacy alias — current user + key list (metadata only). */
 export async function GET(request) {
-  const userId = request.cookies.get("hv_session")?.value;
-  const user = userId ? findUserByUserId(userId) : null;
-
-  if (!user || user.revoked) {
-    return NextResponse.json(
-      { error: "unauthorized", message: "No active session. Create an API key to sign in." },
-      { status: 401 }
-    );
-  }
-
-  return NextResponse.json({ user: publicUser(user) });
+  const auth = await requireSession(request);
+  if (auth.error) return auth.error;
+  return NextResponse.json({ user: publicUser(auth.user), keys: listApiKeys(auth.user.id) });
 }

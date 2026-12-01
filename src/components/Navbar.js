@@ -12,10 +12,16 @@ const LINKS = [
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState("light");
+  const [ctaHref, setCtaHref] = useState("/signup");
 
   useEffect(() => {
     const t = document.documentElement.getAttribute("data-theme") || "light";
     setTheme(t === "dark" ? "dark" : "light");
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => {
+        if (r.ok) setCtaHref("/dashboard");
+      })
+      .catch(() => {});
   }, []);
 
   function toggleTheme() {
@@ -70,7 +76,7 @@ export default function Navbar() {
                 </svg>
               )}
             </button>
-            <a className="btn btn-primary btn-sm" href="/dashboard">
+            <a className="btn btn-primary btn-sm" href={ctaHref}>
               Get Free API Key
             </a>
             <button
@@ -92,7 +98,7 @@ export default function Navbar() {
             {l.label}
           </a>
         ))}
-        <a className="btn btn-primary" href="/dashboard" onClick={() => setOpen(false)}>
+        <a className="btn btn-primary" href={ctaHref} onClick={() => setOpen(false)}>
           Get Free API Key
         </a>
       </div>
