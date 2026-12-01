@@ -25,7 +25,7 @@
 /* title above the whole structure */
 .atom-title {
   position: absolute;
-  top: 0;
+  top: 24%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
@@ -817,6 +817,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(240px, 320px));
   justify-content: center;
+  width: 100%;
   gap: 22px;
   margin-top: 48px;
   align-items: stretch;
@@ -961,7 +962,7 @@
   .tree.visible .tree-trunk {
     transform: translateX(0) scaleY(1);
   }
-  .tree-node,
+  .tree-node.left,
   .tree-node.right {
     width: 100%;
     margin-left: 0;
@@ -969,7 +970,7 @@
     text-align: left;
     transform: translateY(18px);
   }
-  .tree.visible .tree-node,
+  .tree.visible .tree-node.left,
   .tree.visible .tree-node.right {
     transform: translateY(0);
   }
