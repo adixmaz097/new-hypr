@@ -29,72 +29,82 @@ print(res.json())`;
 const FEATURES = [
   {
     n: "01",
+    color: "#55a5ff",
     title: "Built-in AI Embeddings",
     desc: "384-dim embeddings generated in 3.25ms — no external embedding API, no extra keys, no extra bills.",
     chips: ["3.25ms", "384-dim"],
     icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <circle cx="12" cy="12" r="3" />
-        <path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" />
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M11 2.5l2.1 5.9 5.9 2.1-5.9 2.1L11 18.5l-2.1-5.9L3 10.5l5.9-2.1L11 2.5z" />
+        <path d="M18.5 15l1 2.7 2.7 1-2.7 1-1 2.7-1-2.7-2.7-1 2.7-1 1-2.7z" />
       </svg>
     ),
   },
   {
     n: "02",
+    color: "#4f7dff",
     title: "RaBitQ-SSD Search Engine",
     desc: "Sub-20ms retrieval at 97.5% Recall@10 with a low memory footprint that stays flat as your data grows.",
     chips: ["<20ms", "97.5% Recall@10"],
     icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <circle cx="11" cy="11" r="7" />
-        <path d="M21 21l-4.3-4.3M8 11h6M11 8v6" />
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="13" cy="11" r="6.5" />
+        <path d="M20.5 20.5l-4-4" />
+        <path d="M2 8.5h3M1.5 12h3.5M2.5 15.5h2.5" />
       </svg>
     ),
   },
   {
     n: "03",
+    color: "#665ef1",
     title: "One Link, One API Key",
     desc: "OpenRouter-style REST endpoint. One base URL, one Bearer key, zero infrastructure to manage.",
     chips: ["1 link", "1 API key"],
     icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
-        <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="7.5" cy="12" r="4.5" />
+        <path d="M12 12h9.5" />
+        <path d="M18 12v3.5M15 12v2.5" />
       </svg>
     ),
   },
   {
     n: "04",
+    color: "#7d5bf5",
     title: "Rich Metadata Filtering",
     desc: "must, must_not and range JSON filters narrow every query to exactly the context your agent needs.",
     chips: ["must", "must_not", "range"],
     icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M3 5h18M6 12h12M10 19h4" />
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 4.5h18l-7.2 8.7v5.3l-3.6 2.2v-7.5L3 4.5z" />
       </svg>
     ),
   },
   {
     n: "05",
+    color: "#9040f0",
     title: "Durable WAL Persistence",
     desc: "Append-only Write-Ahead Log keeps every point safe through restarts and crashes — no data loss windows.",
     chips: ["append-only", "crash-safe"],
     icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <ellipse cx="12" cy="6" rx="8" ry="3" />
-        <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <ellipse cx="12" cy="5.5" rx="8" ry="3" />
+        <path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13" />
+        <path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
       </svg>
     ),
   },
   {
     n: "06",
+    color: "#a83ee8",
     title: "Production Security",
     desc: "Namespace isolation per account, 2MB payload cap and constant-time Bearer authentication on every request.",
     chips: ["namespace isolation", "2MB cap"],
     icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-        <path d="M12 2l8 4v6c0 5-3.4 9.4-8 10-4.6-.6-8-5-8-10V6l8-4z" />
-        <path d="M9 12l2 2 4-4" />
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2.5l8 3.5v6c0 4.9-3.4 8.9-8 9.5-4.6-.6-8-4.6-8-9.5v-6l8-3.5z" />
+        <rect x="9.2" y="11" width="5.6" height="5" rx="1.2" />
+        <path d="M10.4 11V9.6a1.6 1.6 0 0 1 3.2 0V11" />
       </svg>
     ),
   },
@@ -264,8 +274,8 @@ export default function HomePage() {
 
           <div className="feature-grid">
             {FEATURES.map((f) => (
-              <article className="card feature-card" key={f.n}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <article className="card feature-card" key={f.n} style={{ "--fc": f.color }}>
+                <div className="feature-top">
                   <div className="feature-icon">{f.icon}</div>
                   <span className="feature-num">{f.n}</span>
                 </div>
@@ -273,7 +283,7 @@ export default function HomePage() {
                 <p className="feature-desc">{f.desc}</p>
                 <div className="feature-meta">
                   {f.chips.map((c) => (
-                    <span className={`chip ${f.n === "01" || f.n === "02" ? "accent" : ""}`} key={c}>
+                    <span className="chip" key={c}>
                       {c}
                     </span>
                   ))}

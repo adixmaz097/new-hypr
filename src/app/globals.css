@@ -144,6 +144,20 @@ ol {
   background: #3a434c;
 }
 
+/* ---------- chips ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--panel);
+}
+
 /* ---------- grid overflow safety (long code lines must not stretch tracks) ---------- */
 .product-grid > *,
 .feature-grid > *,
