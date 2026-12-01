@@ -121,7 +121,7 @@ function LoginForm() {
             />
           </div>
           <button className="auth-btn" type="submit" disabled={busy}>
-            {busy ? "Signing in…" : "Sign In →"}
+            {busy ? "Logging in…" : "Login"}
           </button>
         </form>
 

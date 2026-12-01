@@ -123,7 +123,7 @@ function SignupForm() {
             />
           </div>
           <button className="auth-btn" type="submit" disabled={busy}>
-            {busy ? "Creating account…" : "Get Free API Key →"}
+            {busy ? "Creating account…" : "Create an account"}
           </button>
         </form>
 
@@ -141,7 +141,7 @@ function SignupForm() {
         </div>
 
         <p className="auth-foot">
-          Already have an account? <Link href="/login">Sign in</Link>
+          Already have an account? <Link href="/login">Login</Link>
         </p>
       </section>
     </main>
