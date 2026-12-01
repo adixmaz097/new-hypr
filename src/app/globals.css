@@ -618,7 +618,7 @@ section[id] {
 }
 
 .hv-white {
-  color: #ffffff;
+  color: var(--text); /* white in black theme, black in white theme */
 }
 
 .nav-links {

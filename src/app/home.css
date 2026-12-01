@@ -7,6 +7,60 @@
   overflow: hidden;
 }
 
+/* animated AI brain (anime.js) */
+.ai-brain {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0.5;
+}
+.ai-brain svg {
+  width: min(1180px, 96%);
+  height: auto;
+}
+.ai-edge {
+  stroke: url(#aiGrad);
+  stroke-width: 1.1;
+  stroke-opacity: 0.16;
+}
+.ai-signal {
+  stroke: url(#aiGrad);
+  stroke-width: 2.2;
+  stroke-opacity: 0.75;
+  stroke-linecap: round;
+}
+.ai-node {
+  fill: url(#aiNode);
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.6;
+}
+.ai-node-hub {
+  stroke: color-mix(in srgb, var(--cyan) 70%, transparent);
+  stroke-width: 1.4;
+}
+.ai-halo {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 1.2;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.25;
+}
+.ai-group {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-theme="light"] .ai-brain {
+  opacity: 0.34;
+}
+[data-theme="light"] .ai-edge {
+  stroke-opacity: 0.14;
+}
+
 /* animated floating orbs (hero animation) */
 .hero-orb {
   position: absolute;
@@ -103,6 +157,7 @@
   letter-spacing: -0.035em;
   line-height: 1.04;
   max-width: 880px;
+  text-shadow: 0 2px 28px color-mix(in srgb, var(--bg) 55%, transparent);
 }
 
 .hero-sub {
@@ -111,6 +166,7 @@
   color: var(--muted);
   max-width: 640px;
   line-height: 1.72;
+  text-shadow: 0 1px 16px color-mix(in srgb, var(--bg) 65%, transparent);
 }
 
 .hero-cta {

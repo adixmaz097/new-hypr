@@ -8,6 +8,7 @@ import CopyButton from "@/components/CopyButton";
 import CodeHighlight from "@/components/CodeHighlight";
 import FeatureTree from "@/components/FeatureTree";
 import QsTimeline from "@/components/QsTimeline";
+import AiBrain from "@/components/AiBrain";
 
 export const metadata = {
   title: "HyprVector — Cloud Vector Database with Built-in AI Embeddings",
@@ -43,6 +44,7 @@ export default function HomePage() {
 
       {/* ---------- HERO ---------- */}
       <section className="hero">
+        <AiBrain />
         <div className="hero-orb orb-a" />
         <div className="hero-orb orb-b" />
         <div className="hero-orb orb-c" />

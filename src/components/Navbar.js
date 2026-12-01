@@ -11,11 +11,11 @@ const LINKS = [
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState("dark");
+  const [theme, setTheme] = useState("light");
 
   useEffect(() => {
-    const t = document.documentElement.getAttribute("data-theme") || "dark";
-    setTheme(t === "light" ? "light" : "dark");
+    const t = document.documentElement.getAttribute("data-theme") || "light";
+    setTheme(t === "dark" ? "dark" : "light");
   }, []);
 
   function toggleTheme() {
