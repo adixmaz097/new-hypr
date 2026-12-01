@@ -89,7 +89,7 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 img,
@@ -142,6 +142,22 @@ ol {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #3a434c;
+}
+
+/* ---------- grid overflow safety (long code lines must not stretch tracks) ---------- */
+.product-grid > *,
+.feature-grid > *,
+.quickstart-grid > *,
+.bench-grid > *,
+.pricing-grid > *,
+.kpi-grid > *,
+.dash-grid > *,
+.contact-grid > *,
+.form-row > *,
+.form-grid > *,
+.footer-grid > *,
+.docs-wrap > * {
+  min-width: 0;
 }
 
 /* ---------- utilities ---------- */
@@ -554,45 +570,57 @@ section[id] {
 .nav-burger {
   display: none;
   flex-direction: column;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px;
   padding: 10px;
 }
 .nav-burger span {
-  width: 20px;
+  width: 22px;
   height: 2px;
   background: var(--text);
   border-radius: 2px;
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
 }
 .nav-burger.open span:nth-child(1) {
-  transform: translateY(7px) rotate(45deg);
+  transform: translateY(4px) rotate(45deg);
 }
 .nav-burger.open span:nth-child(2) {
-  opacity: 0;
-}
-.nav-burger.open span:nth-child(3) {
-  transform: translateY(-7px) rotate(-45deg);
+  transform: translateY(-4px) rotate(-45deg);
 }
 
 .nav-mobile {
-  display: none;
+  display: flex;
   position: fixed;
   top: var(--nav-h);
   left: 0;
   right: 0;
-  background: var(--panel);
+  background: rgba(17, 20, 22, 0.97);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--border);
   padding: 18px 24px 26px;
   z-index: 55;
   flex-direction: column;
   gap: 6px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-14px);
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
 }
 .nav-mobile.open {
-  display: flex;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
 }
 .nav-mobile .nav-link {
   padding: 13px 12px;
   font-size: 16px;
+}
+.nav-mobile .btn {
+  width: 100%;
+  margin-top: 10px;
 }
 
 /* ---------- marquee ---------- */
@@ -804,5 +832,14 @@ section[id] {
   .btn {
     padding: 11px 18px;
     font-size: 14px;
+  }
+  /* long inline code tokens must wrap on small screens (never clip) */
+  p code,
+  li code,
+  td code,
+  .quickstart-note code,
+  .step-body code {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }

@@ -252,6 +252,12 @@
     gap: 32px;
     padding-top: 32px;
   }
+  .docs-p code,
+  .docs-li code,
+  .docs-td code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .docs-sidebar {
     position: static;
     border-right: none;
