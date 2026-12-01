@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import CopyButton from "./CopyButton";
+import CodeHighlight from "./CodeHighlight";
 
 const LANG_LABELS = {
   python: "Python",
@@ -34,7 +35,9 @@ export default function CodeTabs({ tabs, title }) {
         </div>
       </div>
       <pre>
-        <code>{tabs[active]}</code>
+        <code>
+          <CodeHighlight code={tabs[active]} />
+        </code>
       </pre>
     </div>
   );

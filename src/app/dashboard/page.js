@@ -5,6 +5,7 @@ import "./dashboard.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import CopyButton from "@/components/CopyButton";
+import CodeHighlight from "@/components/CodeHighlight";
 
 /* ---------------- helpers ---------------- */
 
@@ -590,7 +591,9 @@ console.log(await res.json());`,
                 <CopyButton text={connectPy} />
               </div>
               <pre>
-                <code>{connectPy}</code>
+                <code>
+                  <CodeHighlight code={connectPy} />
+                </code>
               </pre>
             </div>
             <div className="code-block" style={{ marginTop: 12 }}>
@@ -599,7 +602,9 @@ console.log(await res.json());`,
                 <CopyButton text={connectJs} />
               </div>
               <pre>
-                <code>{connectJs}</code>
+                <code>
+                  <CodeHighlight code={connectJs} />
+                </code>
               </pre>
             </div>
           </div>

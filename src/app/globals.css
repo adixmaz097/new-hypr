@@ -28,12 +28,12 @@
 
 :root {
   /* surfaces */
-  --bg: #0b0d0e;
-  --panel: #111416;
-  --card: #15191c;
-  --card-hover: #181d21;
-  --border: #23282d;
-  --border-strong: #2e353c;
+  --bg: #000000;
+  --panel: #0c0e10;
+  --card: #111417;
+  --card-hover: #15191d;
+  --border: #22272c;
+  --border-strong: #2d343b;
 
   /* brand — sampled from the HyprVector hexagon logo */
   --accent: #6367ed;
@@ -45,13 +45,18 @@
   --warn: #fbbf24;
 
   /* text */
-  --text: #eef2f5;
+  --text: #ffffff;
   --muted: #8b95a1;
   --faint: #5c6672;
 
   /* gradient — matches the logo: light blue → indigo → violet */
   --grad: linear-gradient(120deg, #55a5ff 0%, #665ef1 50%, #7b0ff0 100%);
   --grad-text: linear-gradient(100deg, #6aa9ff, #665ef1 45%, #9d3ef2);
+
+  /* code surfaces */
+  --code-bg: #0d1013;
+  --code-head: #101418;
+  --code-text: #c9d4de;
 
   /* type */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
@@ -65,6 +70,32 @@
   --radius: 14px;
   --radius-sm: 9px;
   --container: 1160px;
+
+  color-scheme: dark;
+}
+
+/* ---------- white theme (toggle) ---------- */
+[data-theme="light"] {
+  --bg: #ffffff;
+  --panel: #f2f4f8;
+  --card: #ffffff;
+  --card-hover: #f6f8fb;
+  --border: #e3e8ee;
+  --border-strong: #c9d1db;
+  --text: #0b0d0e;
+  --muted: #4b5563;
+  --faint: #77828e;
+  --accent: #4f52e0;
+  --accent-soft: rgba(79, 82, 224, 0.1);
+  --accent-glow: rgba(79, 82, 224, 0.22);
+  --cyan: #2f7fe8;
+  --violet: #7b3ce0;
+  --grad: linear-gradient(120deg, #3d8bff 0%, #5a52ea 50%, #8211e8 100%);
+  --grad-text: linear-gradient(100deg, #2f7fe8, #5a52ea 45%, #8211e8);
+  --code-bg: #f6f8fa;
+  --code-head: #eceff3;
+  --code-text: #24292f;
+  color-scheme: light;
 }
 
 /* ---------- reset / base ---------- */
@@ -359,7 +390,7 @@ ol {
 
 /* ---------- code blocks ---------- */
 .code-block {
-  background: #0d1013;
+  background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
@@ -372,7 +403,7 @@ ol {
   gap: 12px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
-  background: #101418;
+  background: var(--code-head);
 }
 
 .code-tabs {
@@ -411,7 +442,7 @@ ol {
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.75;
-  color: #c9d4de;
+  color: var(--code-text);
   tab-size: 2;
 }
 
@@ -434,6 +465,22 @@ ol {
 }
 .tok-num {
   color: #fbbf24;
+}
+
+[data-theme="light"] .tok-str {
+  color: #0a66c2;
+}
+[data-theme="light"] .tok-com {
+  color: #6e7781;
+}
+[data-theme="light"] .tok-kw {
+  color: #8250df;
+}
+[data-theme="light"] .tok-fn {
+  color: #0550ae;
+}
+[data-theme="light"] .tok-num {
+  color: #b3541e;
 }
 
 .copy-btn {
@@ -514,10 +561,28 @@ section[id] {
   top: 0;
   z-index: 60;
   height: var(--nav-h);
-  background: rgba(11, 13, 14, 0.78);
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  background: var(--panel);
+  transition: transform 0.2s ease, border-color 0.2s ease, color 0.2s ease, background 0.25s ease;
+}
+.theme-toggle:hover {
+  transform: rotate(18deg) scale(1.06);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .navbar-inner {
@@ -608,7 +673,7 @@ section[id] {
   top: var(--nav-h);
   left: 0;
   right: 0;
-  background: rgba(17, 20, 22, 0.97);
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--border);
@@ -802,6 +867,45 @@ section[id] {
   }
   50% {
     opacity: 0.9;
+  }
+}
+
+@keyframes driftA {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(46px, 30px) scale(1.08);
+  }
+  66% {
+    transform: translate(-30px, 16px) scale(0.95);
+  }
+}
+
+@keyframes driftB {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(-42px, 26px) scale(0.94);
+  }
+  66% {
+    transform: translate(28px, -22px) scale(1.1);
+  }
+}
+
+@keyframes driftC {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  40% {
+    transform: translate(34px, -30px) scale(1.07);
+  }
+  75% {
+    transform: translate(-26px, -12px) scale(0.92);
   }
 }
 
