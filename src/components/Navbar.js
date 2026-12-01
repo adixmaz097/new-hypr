@@ -6,22 +6,16 @@ const LINKS = [
   { label: "Product", href: "/#products" },
   { label: "Pricing", href: "/#pricing" },
   { label: "Docs", href: "/docs" },
-  { label: "Dashboard", href: "/dashboard" },
+  { label: "About", href: "/about" },
 ];
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState("light");
-  const [ctaHref, setCtaHref] = useState("/signup");
 
   useEffect(() => {
     const t = document.documentElement.getAttribute("data-theme") || "light";
     setTheme(t === "dark" ? "dark" : "light");
-    fetch("/api/auth/me", { cache: "no-store" })
-      .then((r) => {
-        if (r.ok) setCtaHref("/dashboard");
-      })
-      .catch(() => {});
   }, []);
 
   function toggleTheme() {
@@ -76,8 +70,8 @@ export default function Navbar() {
                 </svg>
               )}
             </button>
-            <a className="btn btn-primary btn-sm" href={ctaHref}>
-              Get Free API Key
+            <a className="btn btn-primary btn-sm" href="/signup">
+              Sign up
             </a>
             <button
               className={`nav-burger ${open ? "open" : ""}`}
@@ -98,8 +92,8 @@ export default function Navbar() {
             {l.label}
           </a>
         ))}
-        <a className="btn btn-primary" href={ctaHref} onClick={() => setOpen(false)}>
-          Get Free API Key
+        <a className="btn btn-primary" href="/signup" onClick={() => setOpen(false)}>
+          Sign up
         </a>
       </div>
     </>

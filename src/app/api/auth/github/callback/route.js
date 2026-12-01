@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
-import {
-  findUserByGithubId,
-  findUserByEmail,
-  createUser,
-  attachGithubId,
-} from "@/lib/authStore";
+import { findOrCreateOAuthUser } from "@/lib/authStore";
 import { signSession, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -78,21 +73,12 @@ export async function GET(request) {
     (profile.email || "").toLowerCase() ||
     `github-${profile.id}@users.noreply.github.com`;
 
-  // Find or create the HyprVector user.
-  let user = findUserByGithubId(String(profile.id));
-  if (!user) {
-    user = findUserByEmail(email);
-    if (user) {
-      attachGithubId(user.id, String(profile.id));
-    } else {
-      user = createUser({
-        email,
-        name: profile.name || profile.login || email.split("@")[0],
-        passwordHash: null,
-        githubId: String(profile.id),
-      });
-    }
-  }
+  // Find or create the HyprVector user (merges by provider id / email).
+  const user = findOrCreateOAuthUser({
+    email,
+    name: profile.name || profile.login || email.split("@")[0],
+    githubId: String(profile.id),
+  });
 
   const res = NextResponse.redirect(`${origin}/dashboard`);
   res.cookies.set(SESSION_COOKIE, signSession(user.id), {

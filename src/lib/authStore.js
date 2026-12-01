@@ -154,7 +154,7 @@ export function findUserByGithubId(githubId) {
   return readDb().users.find((u) => String(u.githubId || "") === g) || null;
 }
 
-export function createUser({ email, name, passwordHash, githubId }) {
+export function createUser({ email, name, passwordHash, githubId, googleId }) {
   const db = readDb();
   const e = String(email || "").trim().toLowerCase();
   const user = {
@@ -163,6 +163,7 @@ export function createUser({ email, name, passwordHash, githubId }) {
     name: name || e.split("@")[0],
     passwordHash: passwordHash || null,
     githubId: githubId ? String(githubId) : null,
+    googleId: googleId ? String(googleId) : null,
     plan: "free",
     vectorLimit: 25000,
     vectorsUsed: 0,
@@ -180,6 +181,52 @@ export function attachGithubId(userId, githubId) {
   user.githubId = String(githubId);
   writeDb(db);
   return user;
+}
+
+export function attachGoogleId(userId, googleId) {
+  const db = readDb();
+  const user = db.users.find((u) => u.id === String(userId || ""));
+  if (!user) return null;
+  user.googleId = String(googleId);
+  writeDb(db);
+  return user;
+}
+
+/*
+ * Find-or-create for OAuth providers (Google / GitHub). Matches by provider
+ * id first, then by email — provider ids are merged onto the existing
+ * account so the same email never becomes two users.
+ */
+export function findOrCreateOAuthUser({ email, name, googleId, githubId }) {
+  const db = readDb();
+  const e = String(email || "").trim().toLowerCase();
+  const g = googleId ? String(googleId) : null;
+  const gh = githubId ? String(githubId) : null;
+
+  // 1) match by provider id
+  let user = null;
+  if (g) user = db.users.find((u) => String(u.googleId || "") === g) || null;
+  if (!user && gh) user = db.users.find((u) => String(u.githubId || "") === gh) || null;
+
+  // 2) match by email — merge provider ids onto the existing account
+  if (!user && e) user = db.users.find((u) => u.email === e) || null;
+
+  if (user) {
+    let changed = false;
+    if (g && String(user.googleId || "") !== g) {
+      user.googleId = g;
+      changed = true;
+    }
+    if (gh && String(user.githubId || "") !== gh) {
+      user.githubId = gh;
+      changed = true;
+    }
+    if (changed) writeDb(db);
+    return user;
+  }
+
+  // 3) brand-new account
+  return createUser({ email: e, name, passwordHash: null, githubId: gh, googleId: g });
 }
 
 export function publicUser(user) {

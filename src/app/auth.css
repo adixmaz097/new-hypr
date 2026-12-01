@@ -164,6 +164,13 @@
   background: var(--border);
 }
 
+/* stacked OAuth buttons (Google + GitHub) */
+.auth-oauth {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .auth-gh {
   display: flex;
   align-items: center;
