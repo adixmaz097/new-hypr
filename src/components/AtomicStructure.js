@@ -40,8 +40,8 @@ const ORBITS = [
     ],
   },
   {
-    tiltX: 68 * DEG,
-    tiltZ: 25 * DEG,
+    tiltX: 62 * DEG,
+    tiltZ: 44 * DEG,
     radius: 355,
     speed: (2 * Math.PI) / 28, // full lap in 28s, reverse
     dir: -1,
@@ -121,7 +121,17 @@ function Electron({ el, name, sub, tip }) {
         <div className="pill-row">
           <strong className="pill-name">{name}</strong>
         </div>
-        <span className="pill-sub">{sub}</span>
+        <span className="pill-sub">
+          {sub.split(/(Coming Soon|Soon)/g).map((part, i) =>
+            part === "Coming Soon" || part === "Soon" ? (
+              <span key={i} className="pill-soon">
+                {part}
+              </span>
+            ) : (
+              part
+            )
+          )}
+        </span>
         <span className="pill-tip">{tip}</span>
       </motion.div>
     </div>

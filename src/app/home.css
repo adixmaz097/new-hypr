@@ -12,6 +12,8 @@
   /* orbit colours follow the theme: black on light, white on dark */
   --orbit-stroke: rgba(15, 18, 32, 0.55);
   --orbit-dot: #12151f;
+  /* yellow highlight for "soon" labels */
+  --soon: #d4a20a;
   position: relative;
   width: min(560px, 100%);
   aspect-ratio: 1;
@@ -20,6 +22,7 @@
 [data-theme="dark"] .atom-stage {
   --orbit-stroke: rgba(255, 255, 255, 0.62);
   --orbit-dot: #ffffff;
+  --soon: #ffd23f;
 }
 
 /* title above the whole structure */
@@ -137,6 +140,12 @@
   text-transform: uppercase;
   color: var(--muted);
   white-space: nowrap;
+}
+
+/* "Coming Soon" / "Soon" highlighted in yellow */
+.pill-sub .pill-soon {
+  color: var(--soon);
+  font-weight: 700;
 }
 
 /* one-line tooltip on hover */
