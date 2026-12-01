@@ -21,7 +21,7 @@ const ORBITS = [
   {
     tiltX: 64 * DEG,
     tiltZ: -20 * DEG,
-    radius: 350,
+    radius: 290,
     speed: (2 * Math.PI) / 18, // full lap in 18s
     dir: 1,
     electrons: [
@@ -42,7 +42,7 @@ const ORBITS = [
   {
     tiltX: 68 * DEG,
     tiltZ: 25 * DEG,
-    radius: 470,
+    radius: 355,
     speed: (2 * Math.PI) / 28, // full lap in 28s, reverse
     dir: -1,
     electrons: [
@@ -159,8 +159,17 @@ export default function AtomicStructure() {
         el.style.transform =
           `translate(${(p.x * k).toFixed(1)}px, ${(p.y * k).toFixed(1)}px) ` +
           `translate(-50%, -50%) scale(${sc.toFixed(3)})`;
-        el.style.zIndex = p.f > 0.5 ? 30 : 15;
-        el.style.opacity = p.f > 0.5 ? 1 : 0.82;
+        // write opacity/z-index only on change — avoids per-frame style thrash
+        const op = p.f > 0.5 ? "1" : "0.82";
+        const z = p.f > 0.5 ? "30" : "15";
+        if (el._op !== op) {
+          el.style.opacity = op;
+          el._op = op;
+        }
+        if (el._z !== z) {
+          el.style.zIndex = z;
+          el._z = z;
+        }
       });
     };
 

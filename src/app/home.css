@@ -66,27 +66,24 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 180px;
-  height: 64px;
+  width: clamp(100px, 25%, 148px);
+  height: 58px;
   opacity: 0;
-  transition: opacity 0.5s ease;
   will-change: transform;
 }
 
-/* glowing dot exactly on the orbit path (theme-colored) */
+/* glowing dot exactly on the orbit path (theme-colored, light glow — no heavy blur) */
 .electron-dot {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
   border-radius: 50%;
   background: var(--orbit-dot);
-  box-shadow:
-    0 0 14px color-mix(in srgb, var(--orbit-dot) 75%, transparent),
-    0 0 28px color-mix(in srgb, var(--orbit-dot) 35%, transparent),
-    0 0 0 4.5px color-mix(in srgb, var(--orbit-dot) 15%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--orbit-dot) 55%, transparent);
+  outline: 4px solid color-mix(in srgb, var(--orbit-dot) 15%, transparent);
   animation: dotPulse 2.6s ease-in-out infinite;
 }
 
@@ -169,12 +166,12 @@
   }
 }
 
-/* ----- center nucleus: small golden particle sphere, fully transparent ----- */
+/* ----- center nucleus: small particle sphere, fully transparent ----- */
 .atom-nucleus {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(200px, 38%);
+  width: min(168px, 30%);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   z-index: 20;
@@ -186,15 +183,14 @@
   display: block;
 }
 
-/* small centered label on the sphere */
+/* small centered label on the sphere (solid bg — backdrop-filter over a
+   repainting canvas was the desktop jank source) */
 .nucleus-badge {
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  background: rgba(10, 12, 30, 0.6);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(8, 10, 26, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #ffffff;
   font-family: var(--font-mono);
@@ -204,7 +200,42 @@
   padding: 5px 12px;
   border-radius: 999px;
   white-space: nowrap;
-  box-shadow: 0 0 16px rgba(140, 170, 255, 0.25);
+  box-shadow: 0 0 12px rgba(140, 170, 255, 0.18);
+}
+
+/* ----- responsive: pills + labels scale down on phones ----- */
+@media (max-width: 720px) {
+  .atom-title {
+    font-size: 13px;
+  }
+  .pill {
+    padding: 7px 8px;
+    top: calc(50% + 10px);
+  }
+  .pill-name {
+    font-size: 11px;
+  }
+  .pill-sub {
+    font-size: 8px;
+    letter-spacing: 0.1em;
+  }
+  .pill-tip {
+    font-size: 10px;
+  }
+  .nucleus-badge {
+    font-size: 10px;
+    padding: 4px 10px;
+  }
+}
+
+@media (max-width: 430px) {
+  .pill-name {
+    font-size: 10px;
+  }
+  .pill-sub {
+    font-size: 7.5px;
+    letter-spacing: 0.08em;
+  }
 }
 
 /* ----- keyframes (transform / opacity only — 60fps) ----- */
@@ -221,11 +252,9 @@
   0%,
   100% {
     opacity: 1;
-    transform: scale(1);
   }
   50% {
     opacity: 0.55;
-    transform: scale(0.82);
   }
 }
 
