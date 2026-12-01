@@ -13,7 +13,7 @@ export default function Footer() {
             </a>
             <p className="footer-brand-desc">
               The Backend Built for AI Agents &amp; Apps. Cloud vector database with
-              built-in Artificial Intelligence (AI) embeddings — one link, one API key.
+              built-in Artificial Intelligence embeddings — one link, one API key.
             </p>
           </div>
 

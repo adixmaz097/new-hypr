@@ -15,11 +15,11 @@
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  opacity: 0.5;
+  opacity: 0.55;
 }
 .ai-brain svg {
-  width: min(1180px, 96%);
-  height: auto;
+  width: 100%;
+  height: 100%;
 }
 .ai-edge {
   stroke: url(#aiGrad);
@@ -65,7 +65,6 @@
 .hero-orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(72px);
   opacity: 0.55;
   pointer-events: none;
   mix-blend-mode: screen;
@@ -125,63 +124,69 @@
 .hero-inner {
   position: relative;
   flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  align-items: center;
+  gap: 36px;
+  padding: 70px 24px 48px;
+}
+
+.hero-copy {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  min-width: 0;
+}
+
+.hero-visual {
+  position: relative;
+  min-width: 0;
+  min-height: 440px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  padding: 90px 24px 56px;
-  text-align: center;
 }
 
 /* staggered entrance animation */
-.hero-inner > * {
+.hero-copy > * {
   animation: fadeUp 0.8s ease both;
 }
-.hero-inner > *:nth-child(1) {
+.hero-copy > *:nth-child(1) {
   animation-delay: 0.05s;
 }
-.hero-inner > *:nth-child(2) {
+.hero-copy > *:nth-child(2) {
   animation-delay: 0.2s;
 }
-.hero-inner > *:nth-child(3) {
+.hero-copy > *:nth-child(3) {
   animation-delay: 0.35s;
-}
-.hero-inner > *:nth-child(4) {
-  animation-delay: 0.5s;
 }
 
 .hero-title {
-  margin-top: 28px;
-  font-size: clamp(40px, 7vw, 78px);
+  margin-top: 0;
+  font-size: clamp(38px, 5.4vw, 68px);
   font-weight: 850;
   letter-spacing: -0.035em;
-  line-height: 1.04;
-  max-width: 880px;
+  line-height: 1.06;
+  max-width: 640px;
   text-shadow: 0 2px 28px color-mix(in srgb, var(--bg) 55%, transparent);
 }
 
 .hero-sub {
-  margin-top: 26px;
-  font-size: clamp(16px, 2vw, 19px);
+  margin-top: 24px;
+  font-size: clamp(16px, 1.8vw, 18.5px);
   color: var(--muted);
-  max-width: 640px;
+  max-width: 560px;
   line-height: 1.72;
   text-shadow: 0 1px 16px color-mix(in srgb, var(--bg) 65%, transparent);
 }
 
 .hero-cta {
-  margin-top: 40px;
+  margin-top: 36px;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 14px;
   flex-wrap: wrap;
-}
-
-.hero .badge {
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .hero-foot {
@@ -253,6 +258,12 @@
   justify-content: center;
   border: 1px solid var(--border-strong);
   background: var(--panel);
+}
+
+.product-logo-img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
 }
 
 .product-title {
@@ -696,6 +707,27 @@
 
 /* ================= responsive ================= */
 @media (max-width: 980px) {
+  .hero-inner {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 52px 24px 36px;
+  }
+  .hero-copy {
+    align-items: center;
+    text-align: center;
+  }
+  .hero-title {
+    max-width: 640px;
+  }
+  .hero-sub {
+    max-width: 560px;
+  }
+  .hero-cta {
+    justify-content: center;
+  }
+  .hero-visual {
+    min-height: 360px;
+  }
   .quickstart-grid {
     grid-template-columns: 1fr;
   }

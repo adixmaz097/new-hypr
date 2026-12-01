@@ -15,30 +15,25 @@ function mulberry32(seed) {
   };
 }
 
-const VW = 1100;
+const VW = 720;
 const VH = 720;
 
 function buildBrain() {
   const rnd = mulberry32(20261201);
   const nodes = [];
 
-  const inEllipse = (x, y, cx, cy, rx, ry) =>
-    ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
-
-  // sample neurons inside a brain-ish silhouette (two lobes + cerebellum + stem)
+  // compact, circular brain silhouette (unit disc + subtle lobe wobble + central fissure)
   let guard = 0;
-  while (nodes.length < 110 && guard++ < 6000) {
-    const x = rnd() * 2.5 - 1.25;
-    const y = rnd() * 2.3 - 1.1;
-    const left = inEllipse(x, y, -0.44, -0.12, 0.68, 0.7);
-    const right = inEllipse(x, y, 0.44, -0.12, 0.68, 0.7);
-    const cere = inEllipse(x, y, 0, 0.66, 0.42, 0.26);
-    const stem = Math.abs(x) < 0.13 && y > 0.45 && y < 0.98;
-    const fissure = Math.abs(x) < 0.075 && y < 0.35; // central gap between lobes
-    if ((left || right || cere || stem) && !fissure) {
+  while (nodes.length < 72 && guard++ < 5000) {
+    const x = rnd() * 2.2 - 1.1;
+    const y = rnd() * 2.2 - 1.1;
+    const theta = Math.atan2(y, x);
+    const wobble = 1 + 0.07 * Math.sin(theta * 3) + 0.04 * Math.cos(theta * 2);
+    const fissure = Math.abs(x) < 0.08 && y < 0.5;
+    if (x * x + y * y <= wobble * wobble && !fissure) {
       nodes.push({
-        x: VW / 2 + x * (VW * 0.33),
-        y: VH / 2 + y * (VH * 0.33),
+        x: VW / 2 + x * (VW * 0.4),
+        y: VH / 2 + y * (VH * 0.4),
         hub: rnd() > 0.82,
       });
     }
@@ -72,7 +67,7 @@ const SIGNAL_EDGES = [];
 {
   const rnd = mulberry32(777);
   const used = new Set();
-  while (SIGNAL_EDGES.length < 16 && used.size < BRAIN.edges.length) {
+  while (SIGNAL_EDGES.length < 10 && used.size < BRAIN.edges.length) {
     const k = Math.floor(rnd() * BRAIN.edges.length);
     if (!used.has(k)) {
       used.add(k);
@@ -90,24 +85,22 @@ export default function AiBrain() {
 
     const q = (sel) => Array.from(root.querySelectorAll(sel));
 
-    // 1. neurons twinkle in waves
+    // 1. neurons twinkle (opacity only — cheap on GPU)
     const twinkle = anime({
       targets: q(".ai-node"),
-      opacity: [0.22, 1],
-      scale: [1, 1.45],
+      opacity: [0.25, 1],
       duration: 1500,
       delay: anime.stagger(110, { from: "center" }),
       direction: "alternate",
       loop: true,
       easing: "easeInOutSine",
-      autoplay: true,
     });
 
     // 2. hub neurons glow stronger
     const hubs = anime({
       targets: q(".ai-halo"),
       opacity: [0.15, 0.55],
-      scale: [1, 1.8],
+      scale: [1, 1.7],
       duration: 2200,
       delay: anime.stagger(260),
       direction: "alternate",
@@ -122,7 +115,7 @@ export default function AiBrain() {
       return anime({
         targets: line,
         strokeDashoffset: [len, -26],
-        duration: 1400 + (idx % 5) * 420,
+        duration: 1500 + (idx % 5) * 420,
         delay: anime.stagger(180),
         loop: true,
         easing: "linear",
@@ -132,8 +125,8 @@ export default function AiBrain() {
     // 4. slow breathing drift of the whole brain
     const drift = anime({
       targets: root.querySelector(".ai-group"),
-      translateY: [-9, 9],
-      translateX: [-5, 5],
+      translateY: [-7, 7],
+      translateX: [-4, 4],
       duration: 6400,
       direction: "alternate",
       loop: true,
