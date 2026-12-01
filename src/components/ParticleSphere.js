@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 /*
- * Motion.dev-hero-style particle sphere, white edition.
+ * Motion.dev-hero-style particle sphere, golden edition (transparent bg).
  * ~3200 fine grain dots + ~220 scattered dust motes + sparse glowing stars
  * + a bright band locked to the sphere body that sweeps as it rotates.
  * Smooth time-based rotation (dt-driven, display-rate independent).
@@ -81,10 +81,10 @@ function makeSprite(size) {
   c.width = c.height = size;
   const g = c.getContext("2d");
   const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grd.addColorStop(0, "rgba(255,255,255,0.95)");
-  grd.addColorStop(0.2, "rgba(220,235,255,0.38)");
-  grd.addColorStop(0.55, "rgba(190,215,255,0.12)");
-  grd.addColorStop(1, "rgba(180,210,255,0)");
+  grd.addColorStop(0, "rgba(255,216,132,0.95)");
+  grd.addColorStop(0.2, "rgba(255,196,92,0.42)");
+  grd.addColorStop(0.55, "rgba(255,178,72,0.15)");
+  grd.addColorStop(1, "rgba(255,168,64,0)");
   g.fillStyle = grd;
   g.fillRect(0, 0, size, size);
   return c;
@@ -128,22 +128,12 @@ export default function ParticleSphere() {
 
       ctx.clearRect(0, 0, W, H);
 
-      // soft cool atmosphere behind the sphere
-      const halo = ctx.createRadialGradient(cx, cy, R * 0.35, cx, cy, R * 1.35);
-      halo.addColorStop(0, "rgba(150,180,255,0.12)");
-      halo.addColorStop(0.62, "rgba(120,150,255,0.05)");
-      halo.addColorStop(1, "rgba(110,140,255,0)");
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(cx, cy, R * 1.35, 0, Math.PI * 2);
-      ctx.fill();
-
       const cosY = Math.cos(rotY);
       const sinY = Math.sin(rotY);
       const dotScale = R / 110;
 
       // ----- fine grain: one fillStyle, per-dot depth alpha (fast) -----
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = "#efb024";
       for (let i = 0; i < TOTAL; i++) {
         const x = PTS[i * 3];
         const y = PTS[i * 3 + 1];

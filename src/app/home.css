@@ -9,13 +9,38 @@
 
 /* ================= atomic structure (Motion + JS 3D projection + canvas) ================= */
 .atom-stage {
+  /* orbit colours follow the theme: black on light, white on dark */
+  --orbit-stroke: rgba(15, 18, 32, 0.55);
+  --orbit-dot: #12151f;
   position: relative;
   width: min(560px, 100%);
   aspect-ratio: 1;
   margin: 0 auto;
 }
+[data-theme="dark"] .atom-stage {
+  --orbit-stroke: rgba(255, 255, 255, 0.62);
+  --orbit-dot: #ffffff;
+}
 
-/* ----- glowing orbit rings (static projected circles, layered strokes) ----- */
+/* title above the whole structure */
+.atom-title {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  font-family: var(--font-firjar);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  background: var(--grad-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ----- orbit rings (static projected circles, theme-colored) ----- */
 .atom-rings {
   position: absolute;
   inset: 0;
@@ -24,6 +49,16 @@
   overflow: visible;
   z-index: 10;
   animation: fadeIn 0.9s ease both;
+}
+.ring-halo {
+  stroke: var(--orbit-stroke);
+  stroke-width: 11;
+  opacity: 0.1;
+}
+.ring-core {
+  stroke: var(--orbit-stroke);
+  stroke-width: 2.2;
+  opacity: 0.55;
 }
 
 /* ----- electrons: JS positions these every frame (transform only) ----- */
@@ -38,7 +73,7 @@
   will-change: transform;
 }
 
-/* glowing dot exactly on the orbit path */
+/* glowing dot exactly on the orbit path (theme-colored) */
 .electron-dot {
   position: absolute;
   top: 50%;
@@ -47,11 +82,11 @@
   height: 12px;
   margin: -6px 0 0 -6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--orbit-dot);
   box-shadow:
-    0 0 14px color-mix(in srgb, var(--accent) 85%, transparent),
-    0 0 30px color-mix(in srgb, var(--accent) 40%, transparent),
-    0 0 0 4.5px color-mix(in srgb, var(--accent) 15%, transparent);
+    0 0 14px color-mix(in srgb, var(--orbit-dot) 75%, transparent),
+    0 0 28px color-mix(in srgb, var(--orbit-dot) 35%, transparent),
+    0 0 0 4.5px color-mix(in srgb, var(--orbit-dot) 15%, transparent);
   animation: dotPulse 2.6s ease-in-out infinite;
 }
 
@@ -77,7 +112,7 @@
   box-shadow: 0 12px 30px rgba(30, 41, 59, 0.16);
 }
 
-/* pin connector: dot -> pill */
+/* pin connector: dot -> pill (theme-colored) */
 .pill::before {
   content: "";
   position: absolute;
@@ -86,7 +121,7 @@
   margin-left: -1px;
   width: 2px;
   height: 12px;
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--orbit-dot) 55%, transparent);
 }
 
 .pill-row {
@@ -162,37 +197,15 @@
   }
 }
 
-/* ----- center nucleus: small white particle sphere on a dark cosmos disc ----- */
+/* ----- center nucleus: small golden particle sphere, fully transparent ----- */
 .atom-nucleus {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(236px, 44%);
+  width: min(200px, 38%);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   z-index: 20;
-}
-
-/* dark cosmos disc — white grain pops on it in both themes */
-.atom-cosmos {
-  position: absolute;
-  inset: -10%;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 42%,
-    #0a0c1e 0%,
-    rgba(10, 12, 30, 0.92) 40%,
-    rgba(12, 14, 36, 0.55) 62%,
-    rgba(14, 16, 40, 0.18) 76%,
-    transparent 88%
-  );
-  box-shadow: 0 0 44px rgba(86, 110, 240, 0.2);
-  pointer-events: none;
-}
-[data-theme="light"] .atom-cosmos {
-  box-shadow:
-    0 16px 44px rgba(30, 41, 59, 0.22),
-    0 0 44px rgba(86, 110, 240, 0.14);
 }
 
 .sphere-canvas {
@@ -207,15 +220,16 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  background: rgba(10, 12, 30, 0.55);
+  background: rgba(10, 12, 30, 0.6);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #ffffff;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  padding: 4.5px 11px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 5px 12px;
   border-radius: 999px;
   white-space: nowrap;
   box-shadow: 0 0 16px rgba(140, 170, 255, 0.25);

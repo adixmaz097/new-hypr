@@ -220,20 +220,13 @@ export default function AtomicStructure() {
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.9, ease: "easeOut" }}
     >
-      {/* glowing orbit rings — static projected circles with layered gradient strokes */}
+      {/* glowing orbit rings — theme-colored (white on dark, black on light) */}
       <svg className="atom-rings" viewBox="0 0 1000 1000" fill="none">
-        <defs>
-          <linearGradient id="ringGrad" gradientUnits="userSpaceOnUse" x1="80" y1="80" x2="920" y2="920">
-            <stop offset="0%" stopColor="#55a5ff" />
-            <stop offset="50%" stopColor="#665ef1" />
-            <stop offset="100%" stopColor="#7b0ff0" />
-          </linearGradient>
-        </defs>
         {ORBITS.map((orbit, i) => (
           <g key={i}>
             {/* halo layer = glow without filters */}
-            <path d={ringPath(orbit)} stroke="url(#ringGrad)" strokeWidth="11" opacity="0.1" />
-            <path d={ringPath(orbit)} stroke="url(#ringGrad)" strokeWidth="2.2" opacity="0.5" />
+            <path className="ring-halo" d={ringPath(orbit)} />
+            <path className="ring-core" d={ringPath(orbit)} />
           </g>
         ))}
       </svg>
@@ -251,11 +244,13 @@ export default function AtomicStructure() {
         ))
       )}
 
-      {/* center nucleus: small white particle sphere on a dark cosmos disc + badge */}
+      {/* title above the whole structure */}
+      <div className="atom-title">AI Agent</div>
+
+      {/* center nucleus: small golden particle sphere (transparent) + badge */}
       <div className="atom-nucleus">
-        <div className="atom-cosmos" />
         <ParticleSphere />
-        <span className="nucleus-badge">AI Agent</span>
+        <span className="nucleus-badge">LLM</span>
       </div>
     </motion.div>
   );
