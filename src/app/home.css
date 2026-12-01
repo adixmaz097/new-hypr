@@ -806,13 +806,13 @@
   gap: 4px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: 999px;
   margin-top: 28px;
 }
 
 .pricing-toggle button {
   padding: 9px 22px;
-  border-radius: 50%;
+  border-radius: 999px;
   font-size: 13.5px;
   font-weight: 550;
   color: var(--muted);
