@@ -3,12 +3,12 @@
 import { useEffect, useRef } from "react";
 
 /*
- * Motion.dev-hero-style particle sphere, golden edition (transparent bg).
- * ~3200 fine grain dots + ~220 scattered dust motes + sparse glowing stars
- * + a bright band locked to the sphere body that sweeps as it rotates.
- * Smooth time-based rotation (dt-driven, display-rate independent).
- * Pure HTML5 canvas — no 3D library. Heavy data precomputed once;
- * per-frame work is cheap math + batched fillRect/drawImage.
+ * Motion.dev-hero-style particle sphere — flat grain, no glow.
+ * ~3200 fine dots + ~220 scattered dust motes + a bright band locked to
+ * the sphere body that sweeps as it rotates. Fully transparent background.
+ * Particle colour follows the site theme: black on light, blue on dark.
+ * Smooth time-based rotation (dt-driven). Pure HTML5 canvas — no 3D library.
+ * Heavy data precomputed once; per-frame work = cheap math + one fillRect pass.
  */
 
 const N = 3200;
@@ -18,11 +18,15 @@ const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 const TILT_X = 0.32;
 const ROT_SPEED = (Math.PI * 2) / 48; // one slow, smooth lap every 48s
 
+/* theme colours: light -> black particles, dark -> blue particles */
+const THEME_COLORS = {
+  light: "#000000",
+  dark: "#55a5ff",
+};
+
 const PTS = new Float32Array(TOTAL * 3);
 const SIZE_BASE = new Float32Array(TOTAL);
 const ALPHA0 = new Float32Array(TOTAL);
-const PHASE = new Float32Array(TOTAL);
-const GLOW_LIST = [];
 
 const hash = (i) => {
   let x = (i + 1) * 2654435761;
@@ -63,31 +67,14 @@ for (let i = 0; i < TOTAL; i++) {
   PTS[i * 3 + 2] = z;
 
   SIZE_BASE[i] = 0.62 + hash(i) * 0.78;
-  PHASE[i] = hash(i + 9991) * Math.PI * 2;
 
   const bn = x * BN[0] + y * BN[1] + z * BN[2];
   const boost = 1 + 1.15 * Math.exp(-(bn * bn) / 0.03);
   if (i < N) {
     ALPHA0[i] = Math.min(0.95, (0.14 + 0.34 * boost) * (0.82 + 0.36 * hash(i + 77)));
-    if (i % 17 === 5) GLOW_LIST.push(i); // sparse glow stars (~6%)
   } else {
     ALPHA0[i] = 0.05 + 0.16 * hash(i + 55); // dust: faint
   }
-}
-
-/* soft radial glow sprite — drawn once, blitted for glow stars (fast) */
-function makeSprite(size) {
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const g = c.getContext("2d");
-  const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grd.addColorStop(0, "rgba(255,216,132,0.95)");
-  grd.addColorStop(0.2, "rgba(255,196,92,0.42)");
-  grd.addColorStop(0.55, "rgba(255,178,72,0.15)");
-  grd.addColorStop(1, "rgba(255,168,64,0)");
-  g.fillStyle = grd;
-  g.fillRect(0, 0, size, size);
-  return c;
 }
 
 export default function ParticleSphere() {
@@ -99,14 +86,27 @@ export default function ParticleSphere() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return undefined;
 
-    const sprite = makeSprite(64);
-
     let rafId = 0;
     let rotY = 0;
     let last = performance.now();
     let W = 0;
     let H = 0;
     let R = 100;
+
+    // theme-aware particle colour
+    const readTheme = () =>
+      (document.documentElement.getAttribute("data-theme") || "light") === "dark"
+        ? THEME_COLORS.dark
+        : THEME_COLORS.light;
+    let dotColor = readTheme();
+
+    const themeObserver = new MutationObserver(() => {
+      dotColor = readTheme();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
 
     const cosX = Math.cos(TILT_X);
     const sinX = Math.sin(TILT_X);
@@ -122,7 +122,7 @@ export default function ParticleSphere() {
       R = Math.min(W, H) * 0.46;
     };
 
-    const drawFrame = (time) => {
+    const drawFrame = () => {
       const cx = W / 2;
       const cy = H / 2;
 
@@ -132,8 +132,8 @@ export default function ParticleSphere() {
       const sinY = Math.sin(rotY);
       const dotScale = R / 110;
 
-      // ----- fine grain: one fillStyle, per-dot depth alpha (fast) -----
-      ctx.fillStyle = "#efb024";
+      // flat grain, one fillStyle pass, per-dot depth alpha
+      ctx.fillStyle = dotColor;
       for (let i = 0; i < TOTAL; i++) {
         const x = PTS[i * 3];
         const y = PTS[i * 3 + 1];
@@ -155,26 +155,6 @@ export default function ParticleSphere() {
         );
       }
 
-      // ----- glow stars: cached white sprite + subtle twinkle -----
-      for (let k = 0; k < GLOW_LIST.length; k++) {
-        const i = GLOW_LIST[k];
-        const x = PTS[i * 3];
-        const y = PTS[i * 3 + 1];
-        const z = PTS[i * 3 + 2];
-
-        const x1 = x * cosY + z * sinY;
-        const z1 = -x * sinY + z * cosY;
-        const y2 = y * cosX - z1 * sinX;
-        const z2 = y * sinX + z1 * cosX;
-
-        const f = (z2 + 1) / 2;
-        if (f < 0.32) continue;
-        const tw = 0.82 + 0.18 * Math.sin(time * 0.0015 + PHASE[i]);
-        const s = SIZE_BASE[i] * (4.5 + 7 * f) * dotScale * 2.2;
-        ctx.globalAlpha = Math.min(1, (0.25 + 0.62 * f) * tw);
-        ctx.drawImage(sprite, cx + x1 * R - s / 2, cy + y2 * R - s / 2, s, s);
-      }
-
       ctx.globalAlpha = 1;
     };
 
@@ -182,20 +162,20 @@ export default function ParticleSphere() {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       rotY += ROT_SPEED * dt; // smooth, frame-rate independent
-      drawFrame(now);
+      drawFrame();
       rafId = requestAnimationFrame(loop);
     };
 
     const ro = new ResizeObserver(() => {
       resize();
-      drawFrame(performance.now());
+      drawFrame();
     });
     ro.observe(canvas);
     resize();
 
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (mq.matches) {
-      drawFrame(0);
+      drawFrame();
     } else {
       rafId = requestAnimationFrame(loop);
     }
@@ -203,6 +183,7 @@ export default function ParticleSphere() {
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      themeObserver.disconnect();
     };
   }, []);
 

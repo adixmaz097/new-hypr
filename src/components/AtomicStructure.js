@@ -29,14 +29,12 @@ const ORBITS = [
         phase: 0,
         name: "HyprVector",
         sub: "Long-Term Memory",
-        live: true,
         tip: "Cloud vector database with built-in AI embeddings.",
       },
       {
         phase: Math.PI,
         name: "Valkey",
         sub: "Short-Term Memory",
-        live: true,
         tip: "In-memory key-value cache & agent session store.",
       },
     ],
@@ -110,7 +108,7 @@ function ringPath(orbit) {
   return `${d}Z`;
 }
 
-function Electron({ el, name, sub, live, tip }) {
+function Electron({ el, name, sub, tip }) {
   return (
     <div className="electron3d" ref={el}>
       {/* glowing dot exactly on the orbit path */}
@@ -122,12 +120,6 @@ function Electron({ el, name, sub, live, tip }) {
       >
         <div className="pill-row">
           <strong className="pill-name">{name}</strong>
-          {live ? (
-            <span className="pill-live">
-              <span className="pill-live-dot" />
-              LIVE
-            </span>
-          ) : null}
         </div>
         <span className="pill-sub">{sub}</span>
         <span className="pill-tip">{tip}</span>
