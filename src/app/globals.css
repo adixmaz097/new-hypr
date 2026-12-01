@@ -252,7 +252,7 @@ ol {
   justify-content: center;
   gap: 8px;
   padding: 12px 22px;
-  border-radius: 30%;
+  border-radius: 50%;
   font-size: 15px;
   font-weight: 550;
   line-height: 1;
@@ -318,7 +318,7 @@ ol {
 .btn-sm {
   padding: 8px 14px;
   font-size: 13px;
-  border-radius: 8px;
+  border-radius: 50%;
 }
 
 .btn-block {
@@ -529,7 +529,7 @@ ol {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 30%;
+  border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--panel);
   color: var(--muted);

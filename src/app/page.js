@@ -54,10 +54,7 @@ export default function HomePage() {
         <div className="container hero-inner">
           <div className="hero-copy">
             <h1 className="hero-title">
-              Find Anything In <span className="grad-text">A Different Dimension.</span>
-              <span className="hero-title-tag">
-                AI Deserves Better <span className="grad-text">Memory</span>
-              </span>
+              AI Deserves Better <span className="grad-text">Memory</span>
             </h1>
 
             <p className="hero-sub">
