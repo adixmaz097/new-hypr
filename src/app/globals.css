@@ -46,9 +46,9 @@
 :root {
   /* surfaces */
   --bg: #000000;
-  --panel: #0c0e10;
-  --card: #111417;
-  --card-hover: #15191d;
+  --panel: #000000;
+  --card: #000000;
+  --card-hover: #000000;
   --border: #22272c;
   --border-strong: #2d343b;
 
@@ -252,7 +252,7 @@ ol {
   justify-content: center;
   gap: 8px;
   padding: 12px 22px;
-  border-radius: 0;
+  border-radius: 30%;
   font-size: 15px;
   font-weight: 550;
   line-height: 1;
@@ -262,13 +262,37 @@ ol {
 }
 
 .btn-primary {
-  background: var(--accent);
+  position: relative;
+  z-index: 0;
+  overflow: hidden;
+  /* dark theme (default): white button + black text */
+  background: #ffffff;
+  color: #000000;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+[data-theme="light"] .btn-primary {
+  /* white theme: black button + white text */
+  background: #000000;
   color: #ffffff;
-  box-shadow: 0 0 0 1px rgba(99, 103, 237, 0.4), 0 8px 24px rgba(99, 103, 237, 0.18);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+}
+/* slide-in brand fill on hover */
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--grad);
+  transform: translateX(-101%);
+  transition: transform 0.42s ease;
+}
+.btn-primary:hover::before {
+  transform: translateX(0);
 }
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 0 0 1px rgba(99, 103, 237, 0.6), 0 12px 32px rgba(99, 103, 237, 0.3);
+  color: #ffffff;
+  box-shadow: 0 12px 32px rgba(99, 103, 237, 0.35);
 }
 
 .btn-ghost {
@@ -505,7 +529,7 @@ ol {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 0;
+  border-radius: 30%;
   border: 1px solid var(--border);
   background: var(--panel);
   color: var(--muted);

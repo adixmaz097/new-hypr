@@ -6,7 +6,7 @@ export const metadata = {
     template: "%s · HyprVector",
   },
   description:
-    "HyprVector combines vector storage and built-in Artificial Intelligence (AI) embeddings behind one API link and key — retrieve grounded context in milliseconds.",
+    "HyprVector combines vector storage and built-in Artificial Intelligence embeddings behind one API link and key retrieve grounded context in milliseconds.",
   icons: {
     icon: "/logo.png",
     apple: "/logo.png",

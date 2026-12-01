@@ -9,11 +9,12 @@ import CodeHighlight from "@/components/CodeHighlight";
 import FeatureTree from "@/components/FeatureTree";
 import QsTimeline from "@/components/QsTimeline";
 import AtomicStructure from "@/components/AtomicStructure";
+import Reveal from "@/components/Reveal";
 
 export const metadata = {
   title: "HyprVector — Cloud Vector Database with Built-in AI Embeddings",
   description:
-    "HyprVector combines vector storage and built-in Artificial Intelligence (AI) embeddings behind one API link and key — retrieve grounded context in milliseconds.",
+    "HyprVector combines vector storage and built-in Artificial Intelligence embeddings behind one API link and key retrieve grounded context in milliseconds.",
 };
 
 const QUICKSTART_PY = `import requests
@@ -54,11 +55,14 @@ export default function HomePage() {
           <div className="hero-copy">
             <h1 className="hero-title">
               Find Anything In <span className="grad-text">A Different Dimension.</span>
+              <span className="hero-title-tag">
+                AI Deserves Better <span className="grad-text">Memory</span>
+              </span>
             </h1>
 
             <p className="hero-sub">
-              HyprVector combines vector storage and built-in Artificial Intelligence (AI)
-              embeddings behind one API link and key — retrieve grounded context in milliseconds.
+              HyprVector combines vector storage and built-in Artificial Intelligence
+              embeddings behind one API link and key retrieve grounded context in milliseconds.
             </p>
 
             <div className="hero-cta">
@@ -89,6 +93,7 @@ export default function HomePage() {
       {/* ---------- #01 PRODUCTS ---------- */}
       <section className="section" id="products">
         <div className="container">
+          <Reveal>
           <div className="section-head">
             <div className="section-tag">#01 — Platform</div>
             <h2 className="section-title">
@@ -99,7 +104,9 @@ export default function HomePage() {
               one API link and one API key.
             </p>
           </div>
+          </Reveal>
 
+          <Reveal delay={0.08}>
           <div className="product-grid">
             {/* HyprVector */}
             <article className="card product-card live">
@@ -152,12 +159,14 @@ export default function HomePage() {
               </div>
             </article>
           </div>
+          </Reveal>
         </div>
       </section>
 
       {/* ---------- #02 FEATURES ---------- */}
       <section className="section" id="features" style={{ background: "var(--panel)", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)" }}>
         <div className="container">
+          <Reveal>
           <div className="section-head">
             <div className="section-tag">#02 — Core Features</div>
             <h2 className="section-title">
@@ -168,14 +177,18 @@ export default function HomePage() {
               production-ready from day one.
             </p>
           </div>
+          </Reveal>
 
-          <FeatureTree />
+          <Reveal delay={0.08}>
+            <FeatureTree />
+          </Reveal>
         </div>
       </section>
 
       {/* ---------- #03 QUICKSTART ---------- */}
       <section className="section" id="quickstart">
         <div className="container">
+          <Reveal>
           <div className="section-head">
             <div className="section-tag">#03 — Quickstart</div>
             <h2 className="section-title">
@@ -186,6 +199,7 @@ export default function HomePage() {
               extra API keys.
             </p>
           </div>
+          </Reveal>
 
           <div className="quickstart-grid">
             <div>
@@ -219,6 +233,7 @@ export default function HomePage() {
         style={{ background: "var(--panel)", borderTop: "1px solid var(--border)" }}
       >
         <div className="container">
+          <Reveal>
           <div className="section-head" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
             <div className="section-tag">#04 — Pricing</div>
             <h2 className="section-title">
@@ -229,6 +244,7 @@ export default function HomePage() {
             </p>
             <PricingToggle />
           </div>
+          </Reveal>
         </div>
       </section>
 

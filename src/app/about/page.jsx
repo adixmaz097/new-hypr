@@ -1,5 +1,6 @@
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import Reveal from "@/components/Reveal";
 import "./about.css";
 
 export const metadata = {
@@ -26,16 +27,19 @@ export default function AboutPage() {
             </p>
           </div>
 
-          <p className="about-lead" style={{ marginTop: 36 }}>
-            HyprVector started with a simple frustration: building an AI app meant signing up for a
-            vector database, an embedding provider, a cache, and an orchestrator — then paying for
-            all of them and gluing them together. <strong>We thought the database should just do it.</strong>{" "}
-            So we built one where storage, embeddings and retrieval live behind a single API link and
-            a single API key.
-          </p>
+          <Reveal>
+            <p className="about-lead" style={{ marginTop: 36 }}>
+              HyprVector started with a simple frustration: building an AI app meant signing up for a
+              vector database, an embedding provider, a cache, and an orchestrator — then paying for
+              all of them and gluing them together. <strong>We thought the database should just do it.</strong>{" "}
+              So we built one where storage, embeddings and retrieval live behind a single API link and
+              a single API key.
+            </p>
+          </Reveal>
 
           {/* ---------- what we build ---------- */}
-          <div className="about-grid">
+          <Reveal delay={0.05}>
+            <div className="about-grid">
             <article className="card">
               <div className="product-icon product-icon-cube">
                 <img src="/logo.png" alt="HyprVector brand logo" className="product-logo-img" />
@@ -72,9 +76,11 @@ export default function AboutPage() {
               </div>
             </article>
           </div>
+          </Reveal>
 
           {/* ---------- how we think ---------- */}
-          <div className="about-values">
+          <Reveal delay={0.05}>
+            <div className="about-values">
             <div className="card about-value">
               <span className="chip">01</span>
               <h3>Built-in embeddings</h3>
@@ -108,9 +114,11 @@ export default function AboutPage() {
               </p>
             </div>
           </div>
+          </Reveal>
 
           {/* ---------- numbers ---------- */}
-          <div className="about-stats">
+          <Reveal delay={0.05}>
+            <div className="about-stats">
             <div className="card about-stat">
               <span className="num">3.25ms</span>
               <span className="lbl">Built-in Embed</span>
@@ -128,9 +136,11 @@ export default function AboutPage() {
               <span className="lbl">RAM @ 1M Vectors</span>
             </div>
           </div>
+          </Reveal>
 
           {/* ---------- CTA ---------- */}
-          <div className="about-cta">
+          <Reveal>
+            <div className="about-cta">
             <a className="btn btn-primary" href="/signup">
               Get Free API Key →
             </a>
@@ -138,6 +148,7 @@ export default function AboutPage() {
               Talk to Us
             </a>
           </div>
+          </Reveal>
         </div>
       </section>
 
