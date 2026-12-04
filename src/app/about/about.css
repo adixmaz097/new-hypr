@@ -1,0 +1,116 @@
+/* ================= about page ================= */
+.about-lead {
+  max-width: 760px;
+  margin: 0 auto;
+  text-align: center;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.85;
+}
+.about-lead strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin-top: 44px;
+}
+.about-grid .card {
+  padding: 30px 28px;
+}
+.about-grid .product-title {
+  margin-top: 16px;
+}
+
+.about-values {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 44px;
+}
+.about-value {
+  padding: 24px 22px;
+}
+.about-value h3 {
+  font-size: 16px;
+  font-weight: 750;
+  margin: 12px 0 8px;
+  letter-spacing: -0.01em;
+}
+.about-value p {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+.about-value .chip {
+  font-family: var(--font-mono);
+}
+
+.about-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 44px;
+}
+.about-stat {
+  text-align: center;
+  padding: 28px 18px;
+}
+.about-stat .num {
+  font-family: var(--font-mono);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  background: var(--grad-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.about-stat .lbl {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.about-cta {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 46px;
+}
+
+@media (max-width: 900px) {
+  .about-values,
+  .about-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .about-grid {
+    grid-template-columns: 1fr;
+  }
+  .about-values {
+    grid-template-columns: 1fr;
+  }
+  .about-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .about-stat {
+    padding: 20px 12px;
+  }
+  .about-stat .num {
+    font-size: 27px;
+  }
+  .about-lead {
+    font-size: 15px;
+  }
+}
