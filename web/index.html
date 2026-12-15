@@ -362,7 +362,7 @@
           <p class="sub">Multi-page background crawler thread respecting RFC 9309 <code>robots.txt</code>, Crawl-delay, and 64-bit SimHash near-duplicate filtering.</p>
           <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
             <label style="font-size:12px;color:var(--muted);">Max pages:</label>
-            <input id="spider-max" type="number" value="4" min="1" max="30" style="width:70px;" />
+            <input id="spider-max" type="number" value="50" min="1" max="100000" style="width:92px;" />
             <button class="btn" onclick="startSpider()">Start Spider</button>
             <button class="btn-danger" onclick="stopSpider()">Stop</button>
             <button class="btn-secondary" onclick="popFrontier()">Pop TRES Batch</button>
@@ -381,7 +381,8 @@
           <p class="sub">Index local folders (including compressed <code>.pdf</code>, <code>.docx</code>, <code>.xlsx</code>, <code>.pptx</code>, <code>.odt</code>, <code>.epub</code>), <code>ftp://</code> servers, <code>smb://</code> / Windows UNC shares, Sitemaps, MediaWiki &amp; OAI-PMH.</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             <select id="idx-mode" onchange="onIdxModeChange()">
-              <option value="local_dir">Local Folder Indexer (.pdf, .docx, .xlsx, .pptx, .odt, .md, .cpp, .html)</option>
+              <option value="seed_urls">Add Seed Websites List to Spider Queue (1 URL per line)</option>
+              <option value="local_dir" selected>Local Folder Indexer (.pdf, .docx, .xlsx, .pptx, .odt, .md, .cpp, .html)</option>
               <option value="ftp">FTP Intranet Server Crawler (ftp://[user:pass@]host[:port]/path)</option>
               <option value="smb">SMB / Windows UNC Network Share (smb://server/share or \\server\share)</option>
               <option value="crawl_url">Crawl Live Web / PDF / DOCX URL (HTTP/HTTPS + robots.txt)</option>
@@ -853,9 +854,13 @@
       const bodyEl = document.getElementById('idx-body');
 
       titleEl.style.display = (m === 'custom') ? 'block' : 'none';
+      urlEl.style.display = (m === 'seed_urls') ? 'none' : 'block';
       bodyEl.style.display = (m === 'local_dir' || m === 'ftp' || m === 'smb' || m === 'crawl_url') ? 'none' : 'block';
 
-      if (m === 'local_dir') {
+      if (m === 'seed_urls') {
+        bodyEl.placeholder = 'Paste starting URLs (one per line)...';
+        bodyEl.value = `https://en.wikipedia.org/wiki/Search_engine\nhttps://cppreference.com\nhttps://github.com/pisa-engine/BMP`;
+      } else if (m === 'local_dir') {
         urlEl.placeholder = 'Local directory path (e.g. include/mouse or F:/documents)';
         urlEl.value = 'include/mouse';
       } else if (m === 'ftp') {

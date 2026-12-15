@@ -55,6 +55,7 @@ public:
     }
 
     std::string snapshot_path() const { return data_dir_ + "/index.mouse"; }
+    std::string corpus_jsonl_path() const { return data_dir_ + "/corpus.jsonl"; }
 
     bool load_or_seed(const std::vector<Document>& seed_docs) {
         if (std::filesystem::exists(snapshot_path()) && index_.load_snapshot_mmap(snapshot_path())) {
@@ -159,10 +160,11 @@ public:
                 } else {
                     Document saved;
                     index_.get_document(id, saved);
+                    if (!saved.is_spam) append_corpus_jsonl(saved);
                     float rel = saved.is_spam ? 0.05f : 0.78f;
                     size_t new_links = 0;
                     for (const auto& [lu, anchor] : parsed.outlinks) {
-                        if (new_links < 25 && frontier_.push_candidate(lu, anchor, rel, cand.depth + 1)) {
+                        if (new_links < 40 && frontier_.push_candidate(lu, anchor, rel, cand.depth + 1)) {
                             ++new_links;
                         }
                     }
@@ -173,13 +175,19 @@ public:
                 }
 
                 ++crawled;
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                if (crawled % 20 == 0) {
+                    recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
+                    index_.save_snapshot(snapshot_path());
+                }
 
                 int sleep_ms = static_cast<int>(std::clamp(delay_sec * 1000.0, 80.0, 1200.0));
                 for (int elapsed = 0; elapsed < sleep_ms && spider_running_.load(); elapsed += 40) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(40));
                 }
+            }
+            if (crawled > 0) {
+                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
+                index_.save_snapshot(snapshot_path());
             }
             spider_running_.store(false);
         });
@@ -234,13 +242,29 @@ private:
     mutable std::mutex log_mu_;
     std::deque<std::string> spider_logs_;
 
-    // Optional Admin Token lock
+    // Optional Admin Token lock & JSONL dataset writer lock
     mutable std::mutex admin_mu_;
+    mutable std::mutex jsonl_mu_;
     std::string admin_token_;
 
     PoliteCrawlScheduleResult last_schedule_;
     double last_budget_R_ = 12.0;
     double last_host_cap_Rh_ = 2.5;
+
+    void append_corpus_jsonl(const Document& d) {
+        std::lock_guard<std::mutex> lk(jsonl_mu_);
+        std::ofstream ofs(corpus_jsonl_path(), std::ios::app | std::ios::binary);
+        if (!ofs) return;
+        json::Value rec = json::Object{};
+        rec["doc_id"] = static_cast<int64_t>(d.id);
+        rec["url"] = d.url;
+        rec["host"] = d.host;
+        rec["title"] = d.title;
+        rec["lang"] = d.lang;
+        rec["filetype"] = d.filetype;
+        rec["body"] = d.body;
+        ofs << json::dumps(rec) << "\n";
+    }
 
     void append_spider_log(std::string line) {
         std::lock_guard<std::mutex> lk(log_mu_);
@@ -636,8 +660,8 @@ private:
 
         if (req.method == "POST" && req.path == "/api/spider/start") {
             auto j = json::parse(req.body);
-            size_t max_pages = static_cast<size_t>(std::clamp<int64_t>(j.get("max_pages").as_int(5), 1, 50));
-            size_t max_leaf = static_cast<size_t>(std::clamp<int64_t>(j.get("max_per_leaf").as_int(2), 1, 10));
+            size_t max_pages = static_cast<size_t>(std::clamp<int64_t>(j.get("max_pages").as_int(100), 1, 100000));
+            size_t max_leaf = static_cast<size_t>(std::clamp<int64_t>(j.get("max_per_leaf").as_int(3), 1, 50));
             start_spider(max_pages, max_leaf);
             resp.body = "{\"ok\":true,\"running\":true}";
             return resp;
@@ -786,15 +810,38 @@ private:
             std::string mode = j.get("mode").as_string("custom");
             json::Value out = json::Object{};
 
+            if (mode == "seed_urls") {
+                std::string raw_list = j.get("body").as_string("");
+                if (raw_list.empty()) raw_list = j.get("url").as_string("");
+                std::istringstream iss(raw_list);
+                std::string line;
+                size_t q_added = 0;
+                while (std::getline(iss, line)) {
+                    while (!line.empty() && std::isspace(static_cast<unsigned char>(line.back()))) line.pop_back();
+                    size_t s = 0;
+                    while (s < line.size() && std::isspace(static_cast<unsigned char>(line[s]))) ++s;
+                    std::string u = line.substr(s);
+                    if ((u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0) &&
+                        frontier_.push_candidate(u, "user seed url", 0.92f, 0)) {
+                        ++q_added;
+                    }
+                }
+                out["ok"] = true;
+                out["queued_urls"] = static_cast<int64_t>(q_added);
+                resp.body = json::dumps(out);
+                return resp;
+            }
+
             if (mode == "local_dir") {
                 std::string dir_path = j.get("path").as_string("");
-                size_t max_f = static_cast<size_t>(std::clamp<int64_t>(j.get("max_files").as_int(100), 1, 1000));
+                size_t max_f = static_cast<size_t>(std::clamp<int64_t>(j.get("max_files").as_int(5000), 1, 50000));
                 auto docs = FileIndexer::crawl_local_directory(dir_path, max_f);
                 if (docs.empty()) {
                     resp.status = 400;
                     resp.body = "{\"ok\":false,\"error\":\"No supported text/code/PDF/DOCX/Office files found in path\"}";
                     return resp;
                 }
+                for (const auto& doc : docs) append_corpus_jsonl(doc);
                 size_t added = index_.upsert_batch(docs);
                 recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
                 index_.save_snapshot(snapshot_path());
