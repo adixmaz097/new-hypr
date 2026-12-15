@@ -3,6 +3,7 @@
 #include "mouse/bloom.hpp"
 #include "mouse/bmp_index.hpp"
 #include "mouse/json.hpp"
+#include "mouse/platform_net.hpp"
 #include "mouse/types.hpp"
 
 #include <algorithm>
@@ -13,14 +14,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-#ifndef _WIN32
-#include <arpa/inet.h>
-#include <netdb.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
-#endif
 
 namespace mouse {
 
@@ -349,7 +342,7 @@ private:
                              const std::string& path,
                              const std::string& body,
                              std::string& out_body) {
-#ifndef _WIN32
+        net::ensure_init();
         addrinfo hints{}, *res = nullptr;
         hints.ai_family = AF_INET;
         hints.ai_socktype = SOCK_STREAM;
@@ -358,18 +351,16 @@ private:
             return false;
         }
 
-        int sock = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-        if (sock < 0) {
+        net::SocketHandle sock = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+        if (sock == net::INVALID_SOCK) {
             ::freeaddrinfo(res);
             return false;
         }
 
-        timeval tv{2, 0};
-        ::setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        ::setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        net::set_timeouts(sock, 2);
 
-        if (::connect(sock, res->ai_addr, res->ai_addrlen) != 0) {
-            ::close(sock);
+        if (::connect(sock, res->ai_addr, static_cast<int>(res->ai_addrlen)) != 0) {
+            net::close_socket(sock);
             ::freeaddrinfo(res);
             return false;
         }
@@ -378,24 +369,22 @@ private:
         std::string req = method + " " + path + " HTTP/1.1\r\nHost: " + host + ":" + port_s +
                           "\r\nContent-Type: application/json\r\nContent-Length: " +
                           std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
-        (void)::send(sock, req.data(), req.size(), 0);
+        (void)::send(sock, req.data(), static_cast<int>(req.size()), net::SEND_FLAGS);
 
         std::string raw;
         char buf[4096];
-        ssize_t n = 0;
-        while ((n = ::recv(sock, buf, sizeof(buf), 0)) > 0) {
+        while (true) {
+            auto n = ::recv(sock, buf, static_cast<int>(sizeof(buf)), 0);
+            if (n <= 0) break;
             raw.append(buf, static_cast<size_t>(n));
         }
-        ::close(sock);
+        net::close_socket(sock);
 
         size_t hdr_end = raw.find("\r\n\r\n");
         if (hdr_end == std::string::npos) return false;
         if (raw.rfind("HTTP/1.1 200", 0) != 0 && raw.rfind("HTTP/1.0 200", 0) != 0) return false;
         out_body = raw.substr(hdr_end + 4);
         return true;
-#else
-        return false;
-#endif
     }
 };
 

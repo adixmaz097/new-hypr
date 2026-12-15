@@ -1,5 +1,7 @@
 #pragma once
 
+#include "mouse/platform_net.hpp"
+
 #include <atomic>
 #include <cctype>
 #include <cstdint>
@@ -11,14 +13,6 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
-
-#ifndef _WIN32
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
-#endif
 
 namespace mouse {
 
@@ -69,15 +63,14 @@ public:
     }
 
     bool start_background(const std::string& bind_ip, uint16_t port, Handler handler) {
-#ifndef _WIN32
         if (running_.load()) return false;
+        net::ensure_init();
         handler_ = std::move(handler);
 
         listen_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (listen_fd_ < 0) return false;
+        if (listen_fd_ == net::INVALID_SOCK) return false;
 
-        int opt = 1;
-        ::setsockopt(listen_fd_, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+        net::set_reuseaddr(listen_fd_);
 
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
@@ -89,64 +82,54 @@ public:
         }
 
         if (::bind(listen_fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
-            ::close(listen_fd_);
-            listen_fd_ = -1;
+            net::close_socket(listen_fd_);
+            listen_fd_ = net::INVALID_SOCK;
             return false;
         }
         if (::listen(listen_fd_, 128) != 0) {
-            ::close(listen_fd_);
-            listen_fd_ = -1;
+            net::close_socket(listen_fd_);
+            listen_fd_ = net::INVALID_SOCK;
             return false;
         }
 
         running_.store(true);
         accept_thread_ = std::thread([this]() { accept_loop(); });
         return true;
-#else
-        return false;
-#endif
     }
 
     void stop() {
-#ifndef _WIN32
         if (!running_.exchange(false)) return;
-        if (listen_fd_ >= 0) {
-            ::shutdown(listen_fd_, SHUT_RDWR);
-            ::close(listen_fd_);
-            listen_fd_ = -1;
+        if (listen_fd_ != net::INVALID_SOCK) {
+            net::shutdown_socket(listen_fd_);
+            net::close_socket(listen_fd_);
+            listen_fd_ = net::INVALID_SOCK;
         }
         if (accept_thread_.joinable()) {
             accept_thread_.join();
         }
-#endif
     }
 
 private:
-    int listen_fd_ = -1;
+    net::SocketHandle listen_fd_ = net::INVALID_SOCK;
     std::atomic<bool> running_{false};
     std::thread accept_thread_;
     Handler handler_;
 
     void accept_loop() {
-#ifndef _WIN32
         while (running_.load()) {
             sockaddr_in cli{};
             socklen_t clen = sizeof(cli);
-            int cfd = ::accept(listen_fd_, reinterpret_cast<sockaddr*>(&cli), &clen);
-            if (cfd < 0) {
+            net::SocketHandle cfd = ::accept(listen_fd_, reinterpret_cast<sockaddr*>(&cli), &clen);
+            if (cfd == net::INVALID_SOCK) {
                 if (!running_.load()) break;
                 continue;
             }
             std::thread([this, cfd]() { handle_client(cfd); }).detach();
         }
-#endif
     }
 
-    void handle_client(int cfd) {
-#ifndef _WIN32
-        timeval tv{5, 0};
-        ::setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        ::setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    void handle_client(net::SocketHandle cfd) {
+        net::set_timeouts(cfd, 5);
 
         std::string raw;
         char buf[8192];
@@ -154,15 +137,14 @@ private:
         size_t content_len = 0;
 
         while (raw.size() < 2 * 1024 * 1024) {
-            ssize_t n = ::recv(cfd, buf, sizeof(buf), 0);
+            auto n = ::recv(cfd, buf, static_cast<int>(sizeof(buf)), 0);
             if (n <= 0) break;
             raw.append(buf, static_cast<size_t>(n));
 
             if (hdr_end == std::string::npos) {
                 hdr_end = raw.find("\r\n\r\n");
                 if (hdr_end != std::string::npos) {
-                    std::string hdr_part = raw.substr(0, hdr_end);
-                    std::string lower_hdr = hdr_part;
+                    std::string lower_hdr = raw.substr(0, hdr_end);
                     for (char& c : lower_hdr) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                     size_t cl_pos = lower_hdr.find("content-length:");
                     if (cl_pos != std::string::npos) {
@@ -178,7 +160,7 @@ private:
         }
 
         if (hdr_end == std::string::npos) {
-            ::close(cfd);
+            net::close_socket(cfd);
             return;
         }
 
@@ -249,19 +231,16 @@ private:
         if (!resp.body.empty()) {
             send_all(cfd, resp.body.data(), resp.body.size());
         }
-        ::close(cfd);
-#endif
+        net::close_socket(cfd);
     }
 
-    static void send_all(int fd, const char* data, size_t len) {
-#ifndef _WIN32
+    static void send_all(net::SocketHandle fd, const char* data, size_t len) {
         size_t sent = 0;
         while (sent < len) {
-            ssize_t n = ::send(fd, data + sent, len - sent, MSG_NOSIGNAL);
+            auto n = ::send(fd, data + sent, static_cast<int>(len - sent), net::SEND_FLAGS);
             if (n <= 0) break;
             sent += static_cast<size_t>(n);
         }
-#endif
     }
 
     static void parse_query_params(std::string_view qs, std::unordered_map<std::string, std::string>& out) {
