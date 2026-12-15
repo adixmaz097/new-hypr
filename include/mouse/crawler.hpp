@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mouse/platform_net.hpp"
 #include "mouse/tokenizer.hpp"
 #include "mouse/types.hpp"
 
@@ -7,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -17,14 +19,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-
-#ifndef _WIN32
-#include <arpa/inet.h>
-#include <netdb.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
-#endif
 
 namespace mouse {
 
@@ -577,9 +571,13 @@ public:
             return fetch_plain_http(url, body_out, err_out);
         }
         if (url.rfind("https://", 0) == 0) {
-#ifndef _WIN32
+#ifdef _WIN32
+            std::string cmd = "curl.exe -fsSL --max-time 8 --max-filesize 1048576 \"" + url + "\" 2>NUL";
+            FILE* pipe = ::_popen(cmd.c_str(), "rb");
+#else
             std::string cmd = "curl -fsSL --max-time 8 --max-filesize 1048576 '" + url + "' 2>/dev/null";
             FILE* pipe = ::popen(cmd.c_str(), "r");
+#endif
             if (!pipe) {
                 err_out = "Failed to invoke HTTPS transport";
                 return false;
@@ -590,16 +588,16 @@ public:
                 body_out.append(buf, n);
                 if (body_out.size() > 512 * 1024) break;
             }
+#ifdef _WIN32
+            int rc = ::_pclose(pipe);
+#else
             int rc = ::pclose(pipe);
+#endif
             if (rc != 0 || body_out.empty()) {
                 err_out = "HTTPS fetch failed or host unreachable";
                 return false;
             }
             return true;
-#else
-            err_out = "HTTPS requires TLS library on Windows build";
-            return false;
-#endif
         }
         err_out = "URL must start with http:// or https://";
         return false;
@@ -622,7 +620,7 @@ private:
     }
 
     static bool fetch_plain_http(const std::string& url, std::string& out, std::string& err) {
-#ifndef _WIN32
+        net::ensure_init();
         std::string_view sv(url);
         sv.remove_prefix(7); // "http://"
         size_t slash = sv.find('/');
@@ -645,19 +643,17 @@ private:
             return false;
         }
 
-        int sock = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-        if (sock < 0) {
+        net::SocketHandle sock = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+        if (sock == net::INVALID_SOCK) {
             ::freeaddrinfo(res);
             err = "Socket creation failed";
             return false;
         }
 
-        timeval tv{5, 0};
-        ::setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        ::setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        net::set_timeouts(sock, 5);
 
-        if (::connect(sock, res->ai_addr, res->ai_addrlen) != 0) {
-            ::close(sock);
+        if (::connect(sock, res->ai_addr, static_cast<int>(res->ai_addrlen)) != 0) {
+            net::close_socket(sock);
             ::freeaddrinfo(res);
             err = "TCP connect failed to " + host + ":" + port;
             return false;
@@ -666,16 +662,17 @@ private:
 
         std::string req = "GET " + path + " HTTP/1.1\r\nHost: " + host_port +
                           "\r\nUser-Agent: MouseSearch/0.1 (+P2P-C++20)\r\nConnection: close\r\n\r\n";
-        (void)::send(sock, req.data(), req.size(), 0);
+        (void)::send(sock, req.data(), static_cast<int>(req.size()), net::SEND_FLAGS);
 
         std::string raw;
         char buf[4096];
-        ssize_t n = 0;
-        while ((n = ::recv(sock, buf, sizeof(buf), 0)) > 0) {
+        while (true) {
+            auto n = ::recv(sock, buf, static_cast<int>(sizeof(buf)), 0);
+            if (n <= 0) break;
             raw.append(buf, static_cast<size_t>(n));
             if (raw.size() > 512 * 1024) break;
         }
-        ::close(sock);
+        net::close_socket(sock);
 
         size_t hdr_end = raw.find("\r\n\r\n");
         if (hdr_end == std::string::npos) {
@@ -684,10 +681,6 @@ private:
         }
         out = raw.substr(hdr_end + 4);
         return true;
-#else
-        err = "HTTP fetch not enabled on this platform";
-        return false;
-#endif
     }
 
     static std::string extract_tag_text(std::string_view src, std::string_view tag) {
