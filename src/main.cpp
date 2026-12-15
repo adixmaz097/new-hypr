@@ -21,6 +21,8 @@ int main(int argc, char** argv) {
 
     std::string bind_ip = "0.0.0.0";
     uint16_t port = 8080;
+    uint16_t proxy_port = 0;
+    std::string admin_token;
     std::string peer_id = "mouse-alpha";
     std::string data_dir = "data";
     std::string cli_query;
@@ -32,6 +34,10 @@ int main(int argc, char** argv) {
         std::string arg = argv[i];
         if (arg == "--port" && i + 1 < argc) {
             port = static_cast<uint16_t>(std::stoi(argv[++i]));
+        } else if (arg == "--proxy-port" && i + 1 < argc) {
+            proxy_port = static_cast<uint16_t>(std::stoi(argv[++i]));
+        } else if (arg == "--admin-token" && i + 1 < argc) {
+            admin_token = argv[++i];
         } else if (arg == "--bind" && i + 1 < argc) {
             bind_ip = argv[++i];
         } else if (arg == "--peer-id" && i + 1 < argc) {
@@ -57,22 +63,23 @@ int main(int argc, char** argv) {
         } else if (arg == "--query" && i + 1 < argc) {
             cli_query = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
-            std::cout << "Mouse Search Engine (C++20) — Lightweight Decentralized P2P & Intranet Search\n"
+            std::cout << "Mouse Search Engine v0.2 (C++20) — Lightweight P2P & Intranet Search\n"
                       << "Usage: mouse [options]\n"
-                      << "  --port <num>        HTTP/P2P port (default: 8080)\n"
-                      << "  --bind <ip>         Bind address (default: 0.0.0.0)\n"
-                      << "  --peer-id <name>    Node identifier (default: mouse-alpha)\n"
-                      << "  --data-dir <path>   Snapshot directory (default: data)\n"
-                      << "  --cluster           Boot 3-peer P2P federation demo (default)\n"
-                      << "  --single            Boot single standalone node\n"
-                      << "  --peer <host:port>  Connect to remote Mouse peer\n"
-                      << "  --intranet          Disable P2P federation (private intranet mode)\n"
-                      << "  --query <text>      Run one-shot CLI search and exit\n";
+                      << "  --port <num>          HTTP/P2P port (default: 8080)\n"
+                      << "  --proxy-port <num>    Enable HTTP Proxy auto-indexer on port\n"
+                      << "  --admin-token <str>   Protect admin endpoints with X-Mouse-Token\n"
+                      << "  --bind <ip>           Bind address (default: 0.0.0.0)\n"
+                      << "  --peer-id <name>      Node identifier (default: mouse-alpha)\n"
+                      << "  --data-dir <path>     Snapshot directory (default: data)\n"
+                      << "  --cluster             Boot 3-peer P2P federation + gossip demo (default)\n"
+                      << "  --single              Boot single standalone node\n"
+                      << "  --peer <host:port>    Bootstrap P2P peer (gossip discovers the rest)\n"
+                      << "  --intranet            Disable P2P federation (private intranet mode)\n"
+                      << "  --query <text>        Run one-shot CLI search and exit\n";
             return 0;
         }
     }
 
-    // One-shot CLI query mode
     if (!cli_query.empty()) {
         mouse::MouseNode node(peer_id, "CLI Search", data_dir + "/" + peer_id);
         auto docs = mouse::SeedCorpus::alpha_docs();
@@ -86,14 +93,17 @@ int main(int argc, char** argv) {
         mouse::SearchDiagnostics diag;
         auto hits = node.index().search(spec, &diag);
 
-        std::cout << "[Mouse C++20] Query: \"" << cli_query << "\" | "
+        std::cout << "[Mouse v0.2 C++20] Query: \"" << cli_query << "\" | "
                   << hits.size() << " hits in " << diag.total_latency_us << " us "
                   << "| BMP blocks: " << diag.evaluated_blocks << "/" << diag.total_blocks
                   << " | RAM: " << mouse::MouseNode::read_process_rss_mb() << " MB\n";
+        if (!diag.did_you_mean.empty()) {
+            std::cout << "  Did you mean: " << diag.did_you_mean << " ?\n";
+        }
         for (size_t idx = 0; idx < hits.size(); ++idx) {
             std::cout << "  " << (idx + 1) << ". [" << hits[idx].final_score << "] "
-                      << hits[idx].title << "\n     " << hits[idx].url << "\n     "
-                      << hits[idx].snippet << "\n";
+                      << hits[idx].title << " (PR=" << hits[idx].pagerank << ")\n     "
+                      << hits[idx].url << "\n     " << hits[idx].snippet << "\n";
         }
         return 0;
     }
@@ -105,26 +115,38 @@ int main(int argc, char** argv) {
         uint16_t beta_port = static_cast<uint16_t>(port + 1001);
         uint16_t gamma_port = static_cast<uint16_t>(port + 1002);
 
-        peer_beta = std::make_unique<mouse::MouseNode>(
-            "mouse-beta", "C++20 Systems, SIMD & mmap", data_dir + "/mouse-beta");
-        peer_beta->load_or_seed(mouse::SeedCorpus::beta_docs());
-        peer_beta->start_http("127.0.0.1", beta_port);
-
         peer_gamma = std::make_unique<mouse::MouseNode>(
             "mouse-gamma", "Neural & Sparse IR Papers", data_dir + "/mouse-gamma");
         peer_gamma->load_or_seed(mouse::SeedCorpus::gamma_docs());
         peer_gamma->start_http("127.0.0.1", gamma_port);
 
+        peer_beta = std::make_unique<mouse::MouseNode>(
+            "mouse-beta", "C++20 Systems, SIMD & mmap", data_dir + "/mouse-beta");
+        peer_beta->load_or_seed(mouse::SeedCorpus::beta_docs());
+        // Connect beta -> gamma so alpha discovers gamma automatically via Gossip Peer Exchange!
+        peer_beta->p2p().add_peer("127.0.0.1", gamma_port, "mouse-gamma");
+        peer_beta->p2p().sync_manifests();
+        peer_beta->start_http("127.0.0.1", beta_port);
+
         extra_peers.push_back({"127.0.0.1", beta_port});
-        extra_peers.push_back({"127.0.0.1", gamma_port});
     }
 
     mouse::MouseNode main_node(peer_id, "Decentralized Web & Intranet", data_dir + "/" + peer_id);
     main_node.load_or_seed(mouse::SeedCorpus::alpha_docs());
     main_node.p2p().set_intranet_only(intranet_only);
+    if (!admin_token.empty()) main_node.set_admin_token(admin_token);
 
     for (const auto& [url, anchor, rel, depth] : mouse::SeedCorpus::initial_frontier_urls()) {
         main_node.frontier().push_candidate(url, anchor, rel, depth);
+    }
+
+    if (!main_node.start_http(bind_ip, port)) {
+        std::cerr << "[Mouse] Failed to bind HTTP server on " << bind_ip << ":" << port << "\n";
+        return 1;
+    }
+
+    if (proxy_port > 0) {
+        main_node.start_proxy("127.0.0.1", proxy_port);
     }
 
     for (const auto& [phost, pport] : extra_peers) {
@@ -132,16 +154,13 @@ int main(int argc, char** argv) {
     }
     main_node.p2p().sync_manifests();
 
-    if (!main_node.start_http(bind_ip, port)) {
-        std::cerr << "[Mouse] Failed to bind HTTP server on " << bind_ip << ":" << port << "\n";
-        return 1;
-    }
-
     std::cout << "================================================================\n"
-              << "  Mouse Search Engine (C++20) — LIVE\n"
+              << "  Mouse Search Engine v0.2 (C++20) — LIVE\n"
               << "  Gateway UI & API : http://" << bind_ip << ":" << port << "\n"
-              << "  Local Peer ID    : " << peer_id << " (" << main_node.index().doc_count() << " local docs)\n"
-              << "  P2P Peers Online : " << main_node.p2p().peers_snapshot().size() << "\n"
+              << "  OpenSearch XML   : http://localhost:" << port << "/opensearch.xml\n"
+              << "  Local Peer ID    : " << peer_id << " (" << main_node.index().doc_count()
+              << " docs, " << main_node.index().image_count() << " images)\n"
+              << "  Gossip Peers     : " << main_node.p2p().peers_snapshot().size() << " discovered\n"
               << "  Process RSS RAM  : " << mouse::MouseNode::read_process_rss_mb() << " MB (vs YaCy ~600 MB)\n"
               << "================================================================\n"
               << std::flush;

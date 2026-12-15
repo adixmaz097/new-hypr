@@ -3,6 +3,8 @@
 #include "mouse/types.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cctype>
 #include <string>
 #include <string_view>
@@ -180,6 +182,8 @@ public:
                 auto negs = tokenize(lower_chunk.substr(1), false, true);
                 for (auto& nt : negs) spec.exclude_terms.push_back(std::move(nt));
             } else {
+                auto u_toks = tokenize(lower_chunk, true, false);
+                for (auto& ut : u_toks) spec.raw_terms.push_back(std::move(ut));
                 auto toks = tokenize(lower_chunk, true, true);
                 for (auto& t : toks) free_words.push_back(std::move(t));
             }
@@ -267,6 +271,90 @@ public:
         if (best_pos > 0) snip = "..." + snip;
         if (best_pos + max_len < body.size()) snip += "...";
         return snip;
+    }
+
+    // 64-bit Charikar SimHash for near-duplicate document detection
+    static uint64_t compute_simhash64(std::string_view text) {
+        auto toks = tokenize(text, true, true);
+        if (toks.empty()) return 0ULL;
+        std::unordered_map<std::string, int32_t> tf;
+        for (const auto& t : toks) ++tf[t];
+
+        std::array<int32_t, 64> weights{};
+        for (const auto& [term, w] : tf) {
+            uint64_t h = 14695981039346656037ULL;
+            for (unsigned char c : term) {
+                h ^= c;
+                h *= 1099511628211ULL;
+            }
+            h ^= (h >> 30);
+            h *= 0xbf58476d1ce4e5b9ULL;
+            h ^= (h >> 27);
+            for (int b = 0; b < 64; ++b) {
+                weights[b] += (h & (1ULL << b)) ? w : -w;
+            }
+        }
+        uint64_t sig = 0ULL;
+        for (int b = 0; b < 64; ++b) {
+            if (weights[b] > 0) sig |= (1ULL << b);
+        }
+        return sig;
+    }
+
+    static uint32_t simhash_distance(uint64_t a, uint64_t b) {
+        return static_cast<uint32_t>(std::popcount(a ^ b));
+    }
+
+    // Bounded Levenshtein edit distance for "Did you mean?" spellcheck
+    static uint32_t edit_distance(std::string_view a, std::string_view b) {
+        if (a == b) return 0;
+        if (a.size() > 32 || b.size() > 32) return 99;
+        std::vector<uint32_t> prev(b.size() + 1), cur(b.size() + 1);
+        for (size_t j = 0; j <= b.size(); ++j) prev[j] = static_cast<uint32_t>(j);
+        for (size_t i = 1; i <= a.size(); ++i) {
+            cur[0] = static_cast<uint32_t>(i);
+            for (size_t j = 1; j <= b.size(); ++j) {
+                uint32_t cost = (a[i - 1] == b[j - 1]) ? 0U : 1U;
+                cur[j] = std::min({prev[j] + 1U, cur[j - 1] + 1U, prev[j - 1] + cost});
+            }
+            std::swap(prev, cur);
+        }
+        return prev[b.size()];
+    }
+
+    // Clean MediaWiki wikitext ([[Page|Label]] -> Label, strip {{templates}} and '''markup''')
+    static std::string strip_wiki_markup(std::string_view src) {
+        std::string out;
+        out.reserve(src.size());
+        int brace_depth = 0;
+        for (size_t i = 0; i < src.size(); ++i) {
+            if (i + 1 < src.size() && src[i] == '{' && src[i + 1] == '{') {
+                ++brace_depth; ++i; continue;
+            }
+            if (i + 1 < src.size() && src[i] == '}' && src[i + 1] == '}') {
+                if (brace_depth > 0) --brace_depth;
+                ++i; continue;
+            }
+            if (brace_depth > 0) continue;
+
+            if (i + 1 < src.size() && src[i] == '[' && src[i + 1] == '[') {
+                size_t close = src.find("]]", i + 2);
+                if (close != std::string_view::npos) {
+                    std::string_view inner = src.substr(i + 2, close - (i + 2));
+                    size_t pipe = inner.rfind('|');
+                    std::string_view label = (pipe == std::string_view::npos) ? inner : inner.substr(pipe + 1);
+                    out.append(label);
+                    i = close + 1;
+                    continue;
+                }
+            }
+            if (src[i] == '\'' || src[i] == '=') {
+                out.push_back(' ');
+                continue;
+            }
+            out.push_back(src[i]);
+        }
+        return out;
     }
 
 private:

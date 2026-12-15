@@ -3,912 +3,948 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mouse — Lightweight C++20 P2P &amp; Intranet Search Engine</title>
+  <title>Mouse v0.2 — Lightweight C++20 P2P &amp; Intranet Search Engine</title>
+  <link rel="search" type="application/opensearchdescription+xml" title="Mouse Search" href="/opensearch.xml" />
   <style>
     :root {
-      --bg: #0b0f17;
-      --panel: #121826;
-      --panel-2: #182033;
-      --border: #253049;
-      --text: #e6edf7;
-      --muted: #8fa0bc;
+      --bg: #0b1020;
+      --panel: #131b33;
+      --panel-2: #192342;
+      --border: #273561;
+      --text: #eef2ff;
+      --muted: #9aa8d1;
       --accent: #38bdf8;
       --accent-2: #818cf8;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
-      background: radial-gradient(circle at top, #131c2e 0%, var(--bg) 55%);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #152042 0%, var(--bg) 55%);
       color: var(--text);
       min-height: 100vh;
       line-height: 1.5;
     }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    .container { max-width: 1240px; margin: 0 auto; padding: 20px; }
 
-    header {
-      border-bottom: 1px solid var(--border);
-      background: rgba(11, 15, 23, 0.88);
-      backdrop-filter: blur(12px);
-      position: sticky;
-      top: 0;
-      z-index: 20;
-    }
     .topbar {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 12px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 1.25rem;
-      letter-spacing: -0.02em;
-    }
-    .brand-logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 42px; height: 42px; border-radius: 12px;
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      display: grid;
-      place-items: center;
-      font-size: 1.15rem;
-      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.25);
+      display: grid; place-items: center; font-weight: 800; font-size: 20px; color: #061024;
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.25);
     }
-    .badge-pill {
-      font-size: 0.73rem;
-      font-weight: 600;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      color: var(--muted);
+    .brand h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill {
+      font-size: 12px; padding: 5px 10px; border-radius: 999px;
+      background: var(--panel); border: 1px solid var(--border); color: var(--muted);
     }
-    .badge-ram {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: rgba(34, 197, 94, 0.12);
-      color: #4ade80;
-    }
-    .nav-tabs {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
+    .pill strong { color: var(--text); }
+    .pill.green { border-color: rgba(52, 211, 153, 0.45); color: var(--green); }
+
+    .tabs { display: flex; gap: 8px; margin: 18px 0; flex-wrap: wrap; }
     .tab-btn {
-      background: transparent;
-      color: var(--muted);
-      border: 1px solid transparent;
-      padding: 7px 13px;
-      border-radius: 8px;
-      font-size: 0.86rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.15s;
+      background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+      padding: 8px 15px; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600;
+      transition: all 0.15s ease;
     }
-    .tab-btn:hover { color: var(--text); background: var(--panel); }
+    .tab-btn:hover { color: var(--text); border-color: var(--accent); }
     .tab-btn.active {
-      color: var(--text);
-      background: var(--panel-2);
-      border-color: var(--border);
+      background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(129,140,248,0.18));
+      color: var(--text); border-color: var(--accent);
     }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
 
-    main {
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 24px 20px 60px;
+    .search-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      padding: 18px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
     }
-    .view { display: none; }
-    .view.active { display: block; }
-
-    .search-hero {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 20px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
-    }
-    .search-bar {
-      display: flex;
-      gap: 10px;
-    }
+    .search-row { display: flex; gap: 10px; position: relative; }
+    .search-input-wrap { flex: 1; position: relative; }
     .search-input {
-      flex: 1;
-      background: #0d1320;
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 13px 16px;
-      color: var(--text);
-      font-size: 1rem;
-      outline: none;
+      width: 100%; background: #090e1d; color: var(--text); border: 1px solid var(--border);
+      border-radius: 11px; padding: 12px 16px; font-size: 15px; outline: none;
     }
     .search-input:focus { border-color: var(--accent); }
-    .btn-primary {
-      background: linear-gradient(135deg, #0284c7, #4f46e5);
-      color: #fff;
-      border: none;
-      border-radius: 11px;
-      padding: 0 22px;
-      font-weight: 700;
-      font-size: 0.94rem;
-      cursor: pointer;
+    .suggest-dropdown {
+      display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px);
+      background: #0d1429; border: 1px solid var(--border); border-radius: 10px;
+      z-index: 40; overflow: hidden; box-shadow: 0 12px 28px rgba(0,0,0,0.45);
     }
-    .btn-primary:hover { filter: brightness(1.1); }
-    .btn-sm {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 0.78rem;
-      cursor: pointer;
+    .suggest-dropdown.open { display: block; }
+    .suggest-item {
+      padding: 8px 14px; font-size: 13px; color: var(--text); cursor: pointer;
+      border-bottom: 1px solid rgba(39,53,97,0.4);
     }
-    .btn-sm:hover { border-color: var(--accent); }
+    .suggest-item:last-child { border-bottom: none; }
+    .suggest-item:hover { background: var(--panel-2); color: var(--accent); }
 
-    .quick-chips {
-      display: flex;
-      gap: 7px;
-      flex-wrap: wrap;
-      margin-top: 12px;
+    .btn {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #050b18; font-weight: 700; border: none; border-radius: 11px;
+      padding: 10px 20px; cursor: pointer; font-size: 14px; white-space: nowrap;
+    }
+    .btn:hover { opacity: 0.93; }
+    .btn-secondary {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      font-weight: 600; border-radius: 9px; padding: 7px 12px; cursor: pointer; font-size: 12px;
+    }
+    .btn-secondary:hover { border-color: var(--accent); }
+    .btn-danger {
+      background: rgba(248,113,113,0.18); color: var(--red); border: 1px solid rgba(248,113,113,0.45);
+      font-weight: 600; border-radius: 9px; padding: 7px 12px; cursor: pointer; font-size: 12px;
+    }
+
+    .knobs {
+      display: flex; flex-wrap: wrap; gap: 16px; margin-top: 14px; padding-top: 12px;
+      border-top: 1px solid rgba(39, 53, 97, 0.6); font-size: 12px; color: var(--muted);
       align-items: center;
     }
+    .knob { display: flex; align-items: center; gap: 6px; }
+    .knob select, .knob input[type="range"] { accent-color: var(--accent); }
+    select, input[type="text"], input[type="password"], input[type="number"], textarea {
+      background: #090e1d; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 10px; font-size: 13px;
+    }
+
+    .quick-queries { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; align-items: center; }
     .chip {
-      font-size: 0.76rem;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: #0e1525;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      cursor: pointer;
+      font-size: 11px; padding: 4px 9px; border-radius: 999px; background: var(--panel-2);
+      border: 1px solid var(--border); color: var(--muted); cursor: pointer;
     }
-    .chip:hover { color: var(--accent); border-color: var(--accent); }
+    .chip:hover { color: var(--text); border-color: var(--accent); }
 
-    .controls-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      margin-top: 14px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-      font-size: 0.82rem;
-      color: var(--muted);
-      align-items: center;
+    .dym-banner {
+      display: none; margin-top: 12px; padding: 10px 14px; border-radius: 10px;
+      background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.4);
+      font-size: 13px; color: var(--amber);
     }
-    .ctrl-group {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      background: #0e1525;
-      padding: 5px 11px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-    }
-    select, input[type="text"], input[type="number"], textarea {
-      background: #0d1320;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 6px 9px;
-      font-size: 0.84rem;
-    }
-    input[type="range"] { width: 82px; accent-color: var(--accent); }
+    .dym-banner a { color: var(--accent); font-weight: 700; cursor: pointer; }
 
     .diag-bar {
-      margin: 16px 0;
-      padding: 10px 15px;
-      background: rgba(24, 32, 51, 0.7);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      font-size: 0.81rem;
-      color: var(--muted);
+      display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0; padding: 10px 14px;
+      background: rgba(25, 35, 66, 0.65); border: 1px solid var(--border); border-radius: 11px;
+      font-size: 12px; color: var(--muted);
     }
-    .diag-bar strong { color: var(--text); }
+    .diag-bar span strong { color: var(--text); }
 
+    .search-layout {
+      display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start;
+    }
+    @media (max-width: 860px) { .search-layout { grid-template-columns: 1fr; } }
+
+    .facet-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 14px;
+    }
+    .facet-group { margin-bottom: 14px; }
+    .facet-group:last-child { margin-bottom: 0; }
+    .facet-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; font-weight: 700; }
+    .facet-item {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; padding: 4px 7px; border-radius: 6px; cursor: pointer; color: var(--text);
+    }
+    .facet-item:hover { background: var(--panel-2); color: var(--accent); }
+    .facet-cnt { font-size: 11px; color: var(--muted); background: #090e1d; padding: 1px 6px; border-radius: 999px; }
+
+    .results { display: flex; flex-direction: column; gap: 12px; }
     .hit-card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 13px;
-      padding: 16px 18px;
-      margin-bottom: 12px;
-      transition: border-color 0.15s;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 13px;
+      padding: 15px 18px; transition: border-color 0.15s ease;
     }
-    .hit-card:hover { border-color: #36486e; }
-    .hit-meta-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      font-size: 0.76rem;
-      color: var(--muted);
-      margin-bottom: 5px;
+    .hit-card:hover { border-color: rgba(56, 189, 248, 0.5); }
+    .hit-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .badge {
+      padding: 2px 7px; border-radius: 6px; font-weight: 600; font-size: 10px;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
     }
-    .hit-title {
-      font-size: 1.06rem;
-      font-weight: 700;
-      color: #7dd3fc;
-      display: inline-block;
-      margin-bottom: 5px;
-    }
-    .hit-snippet {
-      font-size: 0.89rem;
-      color: #cbd5e1;
-      margin-bottom: 10px;
-    }
-    .hit-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      font-size: 0.75rem;
-      color: var(--muted);
-    }
-    .tag {
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      font-size: 0.72rem;
-    }
-    .tag-peer { color: #a5b4fc; border-color: rgba(129, 140, 248, 0.35); }
-    .tag-clean { color: #4ade80; border-color: rgba(34, 197, 94, 0.35); }
-    .tag-spam { color: #f87171; border-color: rgba(239, 68, 68, 0.45); }
+    .badge.peer { border-color: rgba(129, 140, 248, 0.5); color: #a5b4fc; }
+    .badge.score { border-color: rgba(52, 211, 153, 0.45); color: var(--green); }
+    .badge.pr { border-color: rgba(56, 189, 248, 0.45); color: var(--accent); }
+    .badge.spam { border-color: rgba(248, 113, 113, 0.6); color: var(--red); }
+    .hit-title { font-size: 16px; font-weight: 700; margin-bottom: 5px; display: block; }
+    .hit-snippet { font-size: 13px; color: #cbd5f5; margin-bottom: 10px; }
+    .hit-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); }
 
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-      gap: 18px;
-      margin-bottom: 18px;
+    .img-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 14px;
     }
+    .img-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 13px; overflow: hidden;
+    }
+    .img-card img { width: 100%; height: 155px; object-fit: cover; display: block; background: #090e1d; }
+    .img-card-body { padding: 11px 13px; font-size: 12px; }
+    .img-card-body strong { display: block; font-size: 13px; margin-bottom: 3px; color: var(--text); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 16px; }
     .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px;
     }
-    .card h3 {
-      font-size: 1rem;
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .card p.sub {
-      font-size: 0.81rem;
-      color: var(--muted);
-      margin-bottom: 13px;
-    }
-    .form-row { margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
-    .form-row label { font-size: 0.78rem; color: var(--muted); }
+    .card h3 { font-size: 15px; margin-bottom: 6px; color: var(--text); }
+    .card p.sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.81rem;
-    }
-    th, td {
-      text-align: left;
-      padding: 8px 9px;
-      border-bottom: 1px solid var(--border);
-    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(39,53,97,0.5); }
     th { color: var(--muted); font-weight: 600; }
 
-    .stat-kpis {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-    .kpi {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-    }
-    .kpi .label { font-size: 0.75rem; color: var(--muted); }
-    .kpi .val { font-size: 1.45rem; font-weight: 800; margin-top: 3px; }
-    .kpi .hint { font-size: 0.73rem; color: #4ade80; margin-top: 2px; }
+    .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11px; }
+    .bar-label { width: 92px; font-family: monospace; color: var(--muted); }
+    .bar-track { flex: 1; height: 8px; background: #090e1d; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 
-    .bar-track {
-      height: 8px;
-      background: #0d1320;
-      border-radius: 99px;
-      overflow: hidden;
-    }
-    .bar-fill {
-      height: 100%;
-      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    .log-box {
+      background: #080d1a; border: 1px solid var(--border); border-radius: 9px; padding: 10px;
+      font-family: monospace; font-size: 11px; color: #cbd5f5; max-height: 170px; overflow-y: auto;
     }
 
     .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.7);
-      display: none;
-      place-items: center;
-      z-index: 50;
-      padding: 20px;
+      display: none; position: fixed; inset: 0; background: rgba(4, 8, 20, 0.78);
+      place-items: center; padding: 20px; z-index: 50;
     }
     .modal-backdrop.open { display: grid; }
     .modal {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      max-width: 720px;
-      width: 100%;
-      padding: 22px;
-      max-height: 85vh;
-      overflow-y: auto;
-    }
-    .status-toast {
-      margin-top: 8px;
-      font-size: 0.82rem;
-      color: #4ade80;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 720px; width: 100%; padding: 20px; max-height: 82vh; overflow-y: auto;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="topbar">
+  <div class="container">
+    <header class="topbar">
       <div class="brand">
-        <div class="brand-logo">🐭</div>
-        <span>Mouse</span>
-        <span class="badge-pill">C++20 Native</span>
-        <span class="badge-pill badge-ram" id="ramBadge">RAM: -- MB (vs YaCy 600 MB)</span>
+        <div class="logo">M</div>
+        <div>
+          <h1>Mouse Search Engine <span style="font-size:12px;color:var(--accent);font-weight:600;">v0.2 C++20</span></h1>
+          <p>BMP + QAMA 2-Bit MRL + PageRank + Autonomous Spider + PDF/Folder + Gossip P2P + DGA Gates</p>
+        </div>
       </div>
-      <nav class="nav-tabs">
-        <button class="tab-btn active" onclick="switchTab('search', this)">Search</button>
-        <button class="tab-btn" onclick="switchTab('crawler', this)">Crawler &amp; Politeness</button>
-        <button class="tab-btn" onclick="switchTab('p2p', this)">P2P Network</button>
-        <button class="tab-btn" onclick="switchTab('internals', this)">Engine &amp; DGA Gates</button>
-      </nav>
-    </div>
-  </header>
+      <div class="pills">
+        <span class="pill green" id="pill-ram">RAM: -- MB (vs YaCy 600 MB)</span>
+        <span class="pill" id="pill-peer">Node: <strong>--</strong></span>
+        <span class="pill" id="pill-docs">Index: <strong>--</strong> docs</span>
+        <span class="pill" id="pill-mode">Mode: <strong>P2P</strong></span>
+      </div>
+    </header>
 
-  <main>
-    <!-- TAB 1: SEARCH -->
-    <section id="view-search" class="view active">
-      <div class="search-hero">
-        <form class="search-bar" onsubmit="event.preventDefault(); runSearch();">
-          <input id="qInput" class="search-input" type="text"
-                 value="block max pruning sparse retrieval"
-                 placeholder="Search the P2P web or local intranet... (supports site:, lang:, filetype:, &quot;phrases&quot;, -exclude)" />
-          <button class="btn-primary" type="submit">Search</button>
-        </form>
+    <nav class="tabs">
+      <button class="tab-btn active" onclick="switchTab('search', this)">Web Search</button>
+      <button class="tab-btn" onclick="switchTab('images', this)">Image Search</button>
+      <button class="tab-btn" onclick="switchTab('p2p', this)">P2P &amp; Gossip</button>
+      <button class="tab-btn" onclick="switchTab('crawler', this)">Spider &amp; Connectors</button>
+      <button class="tab-btn" onclick="switchTab('engine', this)">Engine, Proxy &amp; DGA</button>
+    </nav>
 
-        <div class="quick-chips">
-          <span style="font-size:0.75rem;color:var(--muted);">Try queries:</span>
-          <span class="chip" onclick="quickQuery('block max pruning sparse retrieval')">BMP Sparse Pruning (P2P Gamma)</span>
-          <span class="chip" onclick="quickQuery('C++20 popcount mmap')">C++20 Popcount + mmap (P2P Beta)</span>
-          <span class="chip" onclick="quickQuery('decentralized p2p bloom routing')">MINERVA + Proof P2P</span>
-          <span class="chip" onclick="quickQuery('matryoshka qama 2-bit')">MRL + QAMA 2-Bit</span>
-          <span class="chip" onclick="quickQuery('lang:hi search engine')">Hinglish (lang:hi)</span>
-          <span class="chip" onclick="quickQuery('site:arxiv.org sparse')">site:arxiv.org</span>
-          <span class="chip" onclick="quickQuery('free money casino bonus')">Test DGA Spam Filter</span>
+    <!-- TAB 1: WEB SEARCH -->
+    <section id="tab-search" class="tab-pane active">
+      <div class="search-box">
+        <div class="search-row">
+          <div class="search-input-wrap">
+            <input id="q" class="search-input" type="text" autocomplete="off"
+                   value="decentralized p2p sparse search c++20"
+                   placeholder="Search web, PDFs, local folders, peers... (supports site:, filetype:, lang:, &quot;exact phrase&quot;, -exclude)"
+                   oninput="onQueryInput()"
+                   onkeydown="if(event.key==='Enter'){closeSuggest();runSearch();}" />
+            <div id="suggest-box" class="suggest-dropdown"></div>
+          </div>
+          <button class="btn" onclick="closeSuggest();runSearch()">Search</button>
         </div>
 
-        <div class="controls-grid">
-          <label class="ctrl-group" title="MINERVA + Proof P2P Federation vs Private Intranet Mode">
-            <input type="checkbox" id="chkP2P" checked onchange="runSearch()" />
-            <span>P2P Federation</span>
-          </label>
-          <label class="ctrl-group" title="QAMA 2-bit + Matryoshka Nested Hamming Re-ranking">
-            <input type="checkbox" id="chkSemantic" checked onchange="runSearch()" />
-            <span>QAMA 2-Bit Semantic</span>
-          </label>
-          <div class="ctrl-group" title="Matryoshka Representation Learning prefix slice">
-            <span>MRL Dims:</span>
-            <select id="selMrl" onchange="runSearch()">
-              <option value="32">32-dim (Fastest)</option>
+        <div class="quick-queries">
+          <span style="font-size:11px;color:var(--muted);">Try:</span>
+          <span class="chip" onclick="setQuery('block max pruning sparse retrieval')">block max pruning sparse retrieval</span>
+          <span class="chip" onclick="setQuery('matryoshka 2-bit quantization popcount')">matryoshka 2-bit quantization popcount</span>
+          <span class="chip" onclick="setQuery('matryshka quantizaton')">Typo test: matryshka quantizaton</span>
+          <span class="chip" onclick="setQuery('&quot;Peer-to-Peer&quot; bloom')">"Peer-to-Peer" bloom</span>
+          <span class="chip" onclick="setQuery('halka aur tez search lang:hi')">Hinglish (lang:hi)</span>
+          <span class="chip" onclick="setQuery('free money casino jackpot')">Spam Gate Test</span>
+        </div>
+
+        <div class="knobs">
+          <div class="knob">
+            <label>BMP &alpha;: <strong id="lbl-alpha">1.00</strong></label>
+            <input id="alpha" type="range" min="0.5" max="1.0" step="0.05" value="1.0"
+                   oninput="document.getElementById('lbl-alpha').textContent=Number(this.value).toFixed(2)" />
+          </div>
+          <div class="knob">
+            <label>BMP &beta;: <strong id="lbl-beta">1.00</strong></label>
+            <input id="beta" type="range" min="0.4" max="1.0" step="0.1" value="1.0"
+                   oninput="document.getElementById('lbl-beta').textContent=Number(this.value).toFixed(2)" />
+          </div>
+          <div class="knob">
+            <label>QAMA-MRL Prefix:</label>
+            <select id="mrl_dims">
+              <option value="32">32-dim (Ultra-fast P2P)</option>
               <option value="64">64-dim (Balanced)</option>
-              <option value="128" selected>128-dim (Full)</option>
+              <option value="128" selected>128-dim (Full 2-bit)</option>
             </select>
           </div>
-          <label class="ctrl-group" title="Aditya's 4-bit Discrete Gate Architecture Zero-MAC Spam Filter">
-            <input type="checkbox" id="chkSpam" checked onchange="runSearch()" />
-            <span>DGA Spam Gate</span>
-          </label>
-          <div class="ctrl-group" title="BMP early-stopping knob (1.0 = exact top-k, lower = faster approximate)">
-            <span>BMP &alpha;: <strong id="lblAlpha">1.00</strong></span>
-            <input type="range" id="rngAlpha" min="0.35" max="1.00" step="0.05" value="1.00"
-                   oninput="document.getElementById('lblAlpha').textContent=Number(this.value).toFixed(2)"
-                   onchange="runSearch()" />
-          </div>
-          <div class="ctrl-group" title="BMP query-term pruning ratio">
-            <span>BMP &beta;: <strong id="lblBeta">1.00</strong></span>
-            <input type="range" id="rngBeta" min="0.25" max="1.00" step="0.05" value="1.00"
-                   oninput="document.getElementById('lblBeta').textContent=Number(this.value).toFixed(2)"
-                   onchange="runSearch()" />
-          </div>
+          <label class="knob"><input id="chk-sem" type="checkbox" checked /> QAMA Rerank</label>
+          <label class="knob"><input id="chk-p2p" type="checkbox" checked /> MINERVA P2P</label>
+          <label class="knob"><input id="chk-spam" type="checkbox" checked /> DGA 4-Bit Spam Gate</label>
         </div>
       </div>
 
-      <div class="diag-bar" id="diagBar">Loading Mouse C++20 telemetry...</div>
-      <div id="resultsList"></div>
-    </section>
+      <div id="dym-banner" class="dym-banner"></div>
+      <div class="diag-bar" id="diag-bar">Loading search diagnostics...</div>
 
-    <!-- TAB 2: CRAWLER & POLITENESS -->
-    <section id="view-crawler" class="view">
-      <div class="grid-2">
-        <div class="card">
-          <h3>🕷️ Add Page / Crawl URL / Import RSS</h3>
-          <p class="sub">Every ingested document runs through UTF-8 stemming, Proof 512-bit Bloom hashing, QAMA 2-bit quantization, DGA spam circuit, and POSIX mmap snapshot.</p>
-          <div class="form-row">
-            <label>Mode</label>
-            <select id="idxMode" onchange="toggleIngestMode()">
-              <option value="custom">Add Custom Web Page</option>
-              <option value="rss">Import RSS 2.0 / Atom XML Feed</option>
-              <option value="crawl_url">Fetch &amp; Crawl Live URL (HTTP/HTTPS)</option>
-            </select>
-          </div>
-          <div class="form-row">
-            <label>URL</label>
-            <input type="text" id="idxUrl" value="https://notes.mouse-search.org/custom-doc" />
-          </div>
-          <div class="form-row" id="rowTitle">
-            <label>Page Title</label>
-            <input type="text" id="idxTitle" placeholder="e.g. Lightweight Edge Search on Raspberry Pi" />
-          </div>
-          <div class="form-row" id="rowBody">
-            <label id="lblBody">Page Content / RSS XML</label>
-            <textarea id="idxBody" rows="4" placeholder="Enter page text or paste <rss><channel><item>..."></textarea>
-          </div>
-          <button class="btn-primary" style="padding:9px 18px;" onclick="submitIngest()">Index into Mouse</button>
-          <div class="status-toast" id="ingestToast"></div>
-        </div>
-
-        <div class="card">
-          <h3>🌳 TRES Online Tree-Frontier (arXiv:2112.07620)</h3>
-          <p class="sub">Variance-reduction binary decision tree discretizes frontier URLs. Lower MAX increases domain diversity; higher MAX maximizes topic harvest rate.</p>
-          <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
-            <span style="font-size:0.8rem;color:var(--muted);">TRES MAX per leaf:</span>
-            <input type="number" id="tresMax" value="2" min="1" max="10" style="width:64px;" />
-            <button class="btn-sm" onclick="popFrontierBatch()">Pop Next Crawl Batch</button>
-            <span class="tag" id="frontierCountTag">Queued: --</span>
-          </div>
-          <div id="frontierLeavesBox"></div>
-          <div class="status-toast" id="frontierPopResult"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>⏱️ PoliteBinaryLambdaCrawl Scheduler (SIGIR 2019 — Optimal Freshness Under Politeness)</h3>
-        <p class="sub">Maximizes &Sigma; &mu;<sub>i</sub>&rho;<sub>i</sub> / (&rho;<sub>i</sub> + &Delta;<sub>i</sub>) subject to per-host politeness &Sigma;<sub>i&in;S_h</sub> &rho;<sub>i</sub> &le; R<sub>h</sub> and global crawler budget &Sigma;&rho;<sub>i</sub> &le; R.</p>
-        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
-          <label style="font-size:0.82rem;color:var(--muted);">Global Budget R (crawls/day):
-            <input type="number" id="polBudgetR" value="12.0" step="1.0" style="width:80px;" />
-          </label>
-          <label style="font-size:0.82rem;color:var(--muted);">Host Politeness Cap R<sub>h</sub>:
-            <input type="number" id="polCapRh" value="2.5" step="0.5" style="width:80px;" />
-          </label>
-          <button class="btn-sm" onclick="solvePoliteSchedule()">Re-Solve Optimal &rho;*</button>
-          <span id="polSummary" style="font-size:0.81rem;color:#4ade80;"></span>
-        </div>
-        <div style="overflow-x:auto;">
-          <table id="polTable">
-            <thead>
-              <tr>
-                <th>ID</th><th>Host</th><th>Document Title</th><th>Importance (&mu;<sub>i</sub>)</th>
-                <th>Change (&Delta;<sub>i</sub>)</th><th>Optimal Rate (&rho;<sub>i</sub>*/day)</th><th>DGA Status</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
+      <div class="search-layout">
+        <aside class="facet-box" id="facets-panel">
+          <div class="facet-title">Dynamic Facets</div>
+          <div style="font-size:12px;color:var(--muted);">Run a search to filter by domain, filetype, or language.</div>
+        </aside>
+        <div class="results" id="results"></div>
       </div>
     </section>
 
-    <!-- TAB 3: P2P NETWORK -->
-    <section id="view-p2p" class="view">
-      <div class="stat-kpis" id="p2pKpis"></div>
-      <div class="grid-2">
-        <div class="card">
-          <h3>🌐 Active MINERVA Peer Directory</h3>
-          <p class="sub">Overlap-aware query routing chooses peers whose 512-bit Proof Bloom summaries complement local coverage rather than duplicating it.</p>
-          <div style="margin-bottom:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <button class="btn-sm" onclick="loadPeers()">Sync Peer Manifests</button>
-            <button class="btn-sm" id="btnIntranetToggle" onclick="toggleIntranetServerMode()">Switch Mode</button>
-          </div>
-          <table id="peersTable">
-            <thead>
-              <tr>
-                <th>Peer ID</th><th>Endpoint</th><th>Specialization</th><th>Docs</th>
-                <th>Bloom Bits</th><th>Local Overlap</th><th>RTT</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-
-        <div class="card">
-          <h3>➕ Connect Remote Mouse Peer</h3>
-          <p class="sub">Attach another Mouse C++20 node running on your LAN or VPS.</p>
-          <div class="form-row">
-            <label>Peer Host / IP</label>
-            <input type="text" id="newPeerHost" value="127.0.0.1" />
-          </div>
-          <div class="form-row">
-            <label>Peer Port</label>
-            <input type="number" id="newPeerPort" value="9083" />
-          </div>
-          <button class="btn-primary" style="padding:9px 18px;" onclick="addRemotePeer()">Register &amp; Sync Peer</button>
-          <div class="status-toast" id="peerToast"></div>
+    <!-- TAB 2: IMAGE SEARCH -->
+    <section id="tab-images" class="tab-pane">
+      <div class="search-box">
+        <div class="search-row">
+          <input id="img-q" class="search-input" type="text" value=""
+                 placeholder="Search architecture diagrams &amp; crawled web images (leave blank to browse all)..."
+                 onkeydown="if(event.key==='Enter')runImageSearch()" />
+          <button class="btn" onclick="runImageSearch()">Search Images</button>
         </div>
       </div>
+      <div id="img-grid" class="img-grid"></div>
     </section>
 
-    <!-- TAB 4: ENGINE INTERNALS & DGA -->
-    <section id="view-internals" class="view">
-      <div class="stat-kpis" id="internalKpis"></div>
+    <!-- TAB 3: P2P & GOSSIP -->
+    <section id="tab-p2p" class="tab-pane">
       <div class="grid-2">
         <div class="card">
-          <h3>⚡ Discrete Gate Architecture (DGA / DiffLogic) — 16 Boolean Operators</h3>
-          <p class="sub">Trained at startup via continuous T-norm relaxation &amp; analytical softmax backprop, then collapsed into 4-bit Boolean logic gates (0.5 byte/gate, zero FLOPs, 100% histogram verified).</p>
-          <div id="dgaMeta" style="margin-bottom:12px;font-size:0.83rem;color:#4ade80;"></div>
-          <div id="dgaBars" style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px;"></div>
-        </div>
-
-        <div class="card">
-          <h3>📐 Memory Architecture: Mouse C++20 vs Legacy JVM Search</h3>
-          <p class="sub">Why Mouse stays lightweight from laptop to Raspberry Pi.</p>
+          <h3>MINERVA + Proof Bloom + Gossip Auto-Discovery</h3>
+          <p class="sub">Nodes exchange known peer lists &amp; signed 512-bit Bloom summaries automatically via <code>/p2p/manifest</code>.</p>
+          <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+            <button class="btn-secondary" onclick="toggleIntranet()">Toggle Intranet / P2P Mode</button>
+            <button class="btn-secondary" onclick="loadPeers()">Sync &amp; Gossip Discover</button>
+          </div>
           <table>
             <thead>
-              <tr><th>Layer</th><th>YaCy (Java 17 + Solr 9)</th><th>Mouse (Native C++20)</th></tr>
+              <tr><th>Peer</th><th>Focus</th><th>Docs</th><th>Bloom Overlap</th><th>RTT</th></tr>
             </thead>
-            <tbody>
-              <tr><td>Runtime &amp; Web</td><td>JVM + Jetty 12 (~250 MB+)</td><td>Native C++20 + Thin HTTP (&lt;5 MB)</td></tr>
-              <tr><td>Lexical Index</td><td>Dual Solr 9 + RAM kelondro RWI</td><td>Single mmap Index + BMP (b=8)</td></tr>
-              <tr><td>Semantic Vectors</td><td>None (external LLM RAG wrapper)</td><td>MRL + QAMA 2-bit (32 B/doc, POPCNT)</td></tr>
-              <tr><td>P2P Wire Load</td><td>Full RWI DHT transfers</td><td>MINERVA + Proof 512-bit Bloom</td></tr>
-              <tr><td>Spam Classifier</td><td>Manual blacklists</td><td>DGA 4-bit Gates (48 bytes, 0 FLOPs)</td></tr>
-              <tr><td>Crawler Brain</td><td>Basic FIFO politeness queue</td><td>TRES Tree-Frontier + PoliteLambda</td></tr>
-            </tbody>
+            <tbody id="peers-tbody"></tbody>
           </table>
+        </div>
+
+        <div class="card">
+          <h3>Connect Bootstrap Peer &amp; Bandwidth Savings</h3>
+          <p class="sub">Connect to any single Mouse peer — Gossip automatically discovers its neighbors.</p>
+          <div style="display:flex;gap:8px;margin-bottom:16px;">
+            <input id="peer-host" type="text" value="127.0.0.1" style="flex:1;" placeholder="Host / IP" />
+            <input id="peer-port" type="number" value="9081" style="width:100px;" placeholder="Port" />
+            <button class="btn" onclick="addPeer()">Connect</button>
+          </div>
+          <div id="p2p-savings" style="font-size:13px;color:var(--muted);"></div>
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);">
+            <strong>Browser Default Search (OpenSearch):</strong> <a href="/opensearch.xml" target="_blank"><code>/opensearch.xml</code></a> is active on this node! Chrome, Edge &amp; Firefox can add Mouse directly to your address bar.
+          </div>
         </div>
       </div>
     </section>
-  </main>
+
+    <!-- TAB 4: SPIDER & CONNECTORS -->
+    <section id="tab-crawler" class="tab-pane">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Autonomous Background Spider (TRES + <code>robots.txt</code> + SimHash)</h3>
+          <p class="sub">Multi-page background crawler thread respecting RFC 9309 <code>robots.txt</code>, Crawl-delay, and 64-bit SimHash near-duplicate filtering.</p>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
+            <label style="font-size:12px;color:var(--muted);">Max pages:</label>
+            <input id="spider-max" type="number" value="4" min="1" max="30" style="width:70px;" />
+            <button class="btn" onclick="startSpider()">Start Spider</button>
+            <button class="btn-danger" onclick="stopSpider()">Stop</button>
+            <button class="btn-secondary" onclick="popFrontier()">Pop TRES Batch</button>
+          </div>
+          <div id="spider-stats" style="font-size:12px;color:var(--green);margin-bottom:8px;"></div>
+          <div id="spider-logs" class="log-box">Spider idle — click Start Spider to crawl queued frontier URLs.</div>
+          <h4 style="font-size:13px;margin:12px 0 6px;">TRES Tree-Frontier Leaves</h4>
+          <table>
+            <thead><tr><th>Leaf</th><th>URLs</th><th>Mean Reward</th><th>Representative URL</th></tr></thead>
+            <tbody id="frontier-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>Universal Connectors: Local Folder / PDF / Web / Wiki / OAI-PMH</h3>
+          <p class="sub">Index Windows/Linux local directories (including native <code>.pdf</code> text extraction!), live URLs, Sitemaps, MediaWiki XML, OAI-PMH, or RSS.</p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <select id="idx-mode" onchange="onIdxModeChange()">
+              <option value="local_dir">Local Folder Recursive Indexer (.pdf, .md, .cpp, .html, .txt)</option>
+              <option value="crawl_url">Crawl Live Web URL (HTTP/HTTPS + robots.txt)</option>
+              <option value="sitemap">Import sitemap.xml into TRES Frontier</option>
+              <option value="rss">Import RSS 2.0 / Atom XML Feed</option>
+              <option value="mediawiki">Import MediaWiki XML Dump (&lt;page&gt;&lt;revision&gt;)</option>
+              <option value="oaipmh">Import OAI-PMH Academic Archive XML</option>
+              <option value="custom">Submit Custom Page / Test Spam Gate</option>
+            </select>
+            <input id="idx-url" type="text" placeholder="Local directory path (e.g. docs or F:/notes) or URL" value="include/mouse" />
+            <input id="idx-title" type="text" placeholder="Document Title (for Custom mode)" style="display:none;" />
+            <textarea id="idx-body" rows="4" placeholder="Paste XML payload or document text (optional when fetching by URL/path)" style="display:none;"></textarea>
+            <button class="btn" onclick="submitIndex()">Run Connector &amp; Save Snapshot</button>
+            <div id="idx-status" style="font-size:12px;color:var(--green);"></div>
+          </div>
+
+          <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+            <h4 style="font-size:13px;margin-bottom:6px;">PoliteBinaryLambdaCrawl Scheduler (SIGIR'19)</h4>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <label style="font-size:12px;color:var(--muted);">Budget R:</label>
+              <input id="sched-r" type="number" step="0.5" value="12.0" style="width:72px;" />
+              <label style="font-size:12px;color:var(--muted);">Host Cap R_h:</label>
+              <input id="sched-rh" type="number" step="0.5" value="2.5" style="width:72px;" />
+              <button class="btn-secondary" onclick="runSchedule()">Re-Optimize</button>
+            </div>
+            <div id="sched-result" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: ENGINE, PROXY & DGA -->
+    <section id="tab-engine" class="tab-pane">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Memory Footprint, HTTP Proxy Indexer &amp; Admin Lock</h3>
+          <p class="sub">Single memory-mapped <code>MOUSE20</code> index + 32B/doc QAMA vectors + PageRank + zero-JVM architecture.</p>
+          <div id="ram-summary" style="font-size:13px;margin-bottom:14px;"></div>
+
+          <div style="padding-top:12px;border-top:1px solid var(--border);margin-bottom:12px;">
+            <h4 style="font-size:13px;margin-bottom:6px;">Browser HTTP Proxy Auto-Indexer</h4>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input id="proxy-port" type="number" value="8088" style="width:90px;" />
+              <button class="btn-secondary" onclick="toggleProxy(true)">Start Proxy</button>
+              <button class="btn-danger" onclick="toggleProxy(false)">Stop Proxy</button>
+              <span id="proxy-status" style="font-size:12px;color:var(--muted);"></span>
+            </div>
+          </div>
+
+          <div style="padding-top:12px;border-top:1px solid var(--border);">
+            <h4 style="font-size:13px;margin-bottom:6px;">Optional Admin Token Lock (<code>X-Mouse-Token</code>)</h4>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input id="admin-token-in" type="password" placeholder="Set or enter admin token (blank = unlock)" style="flex:1;" />
+              <button class="btn-secondary" onclick="applyAdminToken()">Apply Token</button>
+              <span id="auth-status" style="font-size:12px;color:var(--muted);"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>DGA 4-Bit Boolean Gate Distribution (Zero-MAC Circuit)</h3>
+          <p class="sub" id="dga-sub">Trained via continuous T-norm relaxation &amp; argmax-discretized into 16 operators.</p>
+          <div id="dga-bars"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <h3>Local Corpus, Link-Graph PageRank &amp; Optimal Recrawl Rates</h3>
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Title</th><th>Host</th><th>Type</th><th>PageRank</th><th>Recrawl p_i</th><th>DGA Spam</th></tr>
+          </thead>
+          <tbody id="docs-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 
   <!-- HTCache Modal -->
-  <div class="modal-backdrop" id="cacheModal" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal-backdrop" id="doc-modal" onclick="if(event.target===this)this.classList.remove('open')">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <h3 id="modalTitle" style="color:#7dd3fc;">Cached Snapshot</h3>
-        <button class="btn-sm" onclick="document.getElementById('cacheModal').classList.remove('open')">Close</button>
+        <h3 id="modal-title" style="font-size:16px;">Document Cache</h3>
+        <button class="btn-secondary" onclick="document.getElementById('doc-modal').classList.remove('open')">Close</button>
       </div>
-      <div id="modalMeta" style="font-size:0.78rem;color:var(--muted);margin-bottom:12px;"></div>
-      <div id="modalBody" style="background:#0d1320;padding:14px;border-radius:10px;border:1px solid var(--border);font-size:0.9rem;white-space:pre-wrap;"></div>
+      <div id="modal-meta" style="font-size:12px;color:var(--muted);margin-bottom:12px;"></div>
+      <div id="modal-body" style="font-size:13px;white-space:pre-wrap;background:#080d1a;padding:14px;border-radius:10px;border:1px solid var(--border);"></div>
     </div>
   </div>
 
   <script>
-    let cachedStats = null;
+    let currentAdminToken = '';
+    let suggestTimer = null;
+    let spiderPollTimer = null;
 
-    function switchTab(name, btn) {
-      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.getElementById('view-' + name).classList.add('active');
-      if (btn) btn.classList.add('active');
-      if (name === 'crawler') { loadStats(); loadFrontier(); }
-      if (name === 'p2p') { loadPeers(); }
-      if (name === 'internals') { loadStats(); }
+    function apiHeaders(extra = {}) {
+      const h = Object.assign({}, extra);
+      if (currentAdminToken) h['X-Mouse-Token'] = currentAdminToken;
+      return h;
     }
 
-    function quickQuery(q) {
-      document.getElementById('qInput').value = q;
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      if (btn) btn.classList.add('active');
+      if (name === 'images') runImageSearch();
+      if (name === 'p2p') loadPeers();
+      if (name === 'crawler') { loadFrontier(); loadSpiderStatus(); }
+      if (name === 'engine') loadStats();
+    }
+
+    function setQuery(q) {
+      document.getElementById('q').value = q;
+      closeSuggest();
       runSearch();
     }
 
-    function esc(s) {
-      return String(s ?? '').replace(/[&<>"']/g, ch => ({
-        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-      }[ch]));
+    function applyFacet(prefix, val) {
+      const input = document.getElementById('q');
+      const token = prefix + ':' + val;
+      if (!input.value.includes(token)) {
+        input.value = (input.value.trim() + ' ' + token).trim();
+      }
+      runSearch();
     }
 
-    async function runSearch() {
-      const q = document.getElementById('qInput').value;
-      const p2p = document.getElementById('chkP2P').checked ? '1' : '0';
-      const sem = document.getElementById('chkSemantic').checked ? '1' : '0';
-      const mrl = document.getElementById('selMrl').value;
-      const spam = document.getElementById('chkSpam').checked ? '1' : '0';
-      const alpha = document.getElementById('rngAlpha').value;
-      const beta = document.getElementById('rngBeta').value;
+    function closeSuggest() {
+      document.getElementById('suggest-box').classList.remove('open');
+    }
 
-      const url = `/api/search?q=${encodeURIComponent(q)}&p2p=${p2p}&semantic=${sem}&mrl_dims=${mrl}&spam_filter=${spam}&alpha=${alpha}&beta=${beta}&k=12`;
+    function onQueryInput() {
+      clearTimeout(suggestTimer);
+      const q = document.getElementById('q').value;
+      if (q.trim().length < 2) { closeSuggest(); return; }
+      suggestTimer = setTimeout(async () => {
+        try {
+          const res = await fetch('/api/suggest?q=' + encodeURIComponent(q));
+          const data = await res.json();
+          const box = document.getElementById('suggest-box');
+          const sugs = data.suggestions || [];
+          if (!sugs.length) { closeSuggest(); return; }
+          box.innerHTML = sugs.map(s =>
+            `<div class="suggest-item" onclick="setQuery('${escAttr(s)}')">${esc(s)}</div>`
+          ).join('');
+          box.classList.add('open');
+        } catch (e) {}
+      }, 120);
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-input-wrap')) closeSuggest();
+    });
+
+    async function runSearch() {
+      const q = document.getElementById('q').value;
+      const alpha = document.getElementById('alpha').value;
+      const beta = document.getElementById('beta').value;
+      const mrl = document.getElementById('mrl_dims').value;
+      const sem = document.getElementById('chk-sem').checked ? '1' : '0';
+      const p2p = document.getElementById('chk-p2p').checked ? '1' : '0';
+      const spam = document.getElementById('chk-spam').checked ? '1' : '0';
+
+      const url = `/api/search?q=${encodeURIComponent(q)}&alpha=${alpha}&beta=${beta}&mrl_dims=${mrl}&semantic=${sem}&p2p=${p2p}&spam_filter=${spam}`;
       const res = await fetch(url);
       const data = await res.json();
       const d = data.diagnostics || {};
 
-      const savedPct = d.p2p_bytes_naive > 0
-        ? Math.max(0, (100 * (1 - d.p2p_bytes_sent / d.p2p_bytes_naive))).toFixed(1) + '%'
-        : 'Local-only';
+      // Spellcheck "Did you mean?"
+      const dym = document.getElementById('dym-banner');
+      if (d.did_you_mean) {
+        dym.style.display = 'block';
+        dym.innerHTML = `Did you mean: <a onclick="setQuery('${escAttr(d.did_you_mean)}')">${esc(d.did_you_mean)}</a> ?`;
+      } else {
+        dym.style.display = 'none';
+      }
 
-      document.getElementById('diagBar').innerHTML = `
-        <span>Hits: <strong>${data.count}</strong></span>
-        <span>Latency: <strong>${Number(d.total_latency_us || 0).toFixed(0)} &mu;s</strong> (BMP: ${Number(d.local_bmp_us || 0).toFixed(0)} &mu;s)</span>
+      const savedPct = d.p2p_bytes_naive > 0
+        ? Math.max(0, (100 * (1 - d.p2p_bytes_sent / d.p2p_bytes_naive))).toFixed(1)
+        : '0.0';
+
+      document.getElementById('diag-bar').innerHTML = `
+        <span><strong>${data.count}</strong> results in <strong>${(d.total_latency_us / 1000).toFixed(2)} ms</strong> (${Math.round(d.total_latency_us)} &mu;s)</span>
         <span>BMP Blocks: <strong>${d.evaluated_blocks}/${d.total_blocks}</strong> (${d.pruned_blocks} pruned)</span>
-        <span>Terms (&beta;): <strong>${d.active_query_terms}/${d.expanded_query_terms}</strong></span>
-        <span>DGA Intent: <strong>${esc(d.query_intent)}</strong> (Spam blocked: ${d.spam_filtered_count})</span>
-        <span>MINERVA Peers: <strong>${d.peers_contacted}/${d.peers_known}</strong> ${d.routed_peers && d.routed_peers.length ? '[' + esc(d.routed_peers.join(', ')) + ']' : ''}</span>
-        <span>Proof Traffic Saved: <strong>${savedPct}</strong></span>
+        <span>DGA Intent: <strong>${esc(d.query_intent || 'lexical')}</strong></span>
+        <span>DGA Spam Blocked: <strong>${d.spam_filtered_count}</strong></span>
+        <span>P2P Peers: <strong>${d.peers_contacted}/${d.peers_known}</strong> (${savedPct}% wire saved)</span>
       `;
 
-      const box = document.getElementById('resultsList');
+      renderFacets(d.facets || {});
+
+      const container = document.getElementById('results');
       if (!data.hits || data.hits.length === 0) {
-        box.innerHTML = `<div class="card"><p style="color:var(--muted);">No matching documents found (or adversarial spam blocked by DGA gate — uncheck <strong>DGA Spam Gate</strong> to inspect filtered spam).</p></div>`;
+        container.innerHTML = `<div class="card"><p style="color:var(--muted);">No matching documents. Try clicking "Did you mean?" above or disabling the DGA Spam Gate.</p></div>`;
         return;
       }
 
-      box.innerHTML = data.hits.map(h => {
-        const isLocal = String(h.origin_peer).includes('(local)');
-        const spamBadge = h.is_spam
-          ? `<span class="tag tag-spam">DGA SPAM (${(h.dga_spam_score*100).toFixed(0)}%)</span>`
-          : `<span class="tag tag-clean">DGA Clean (${(h.dga_spam_score*100).toFixed(0)}%)</span>`;
-        const localActions = isLocal ? `
-          <button class="btn-sm" onclick="openCache(${h.doc_id})">HTCache</button>
-          <button class="btn-sm" onclick="curateDoc(${h.doc_id}, 1, false)" title="Promote">&#9650; ${h.user_boost > 0 ? '+'+h.user_boost : ''}</button>
-          <button class="btn-sm" onclick="curateDoc(${h.doc_id}, -1, false)" title="Demote">&#9660;</button>
-          <button class="btn-sm" onclick="curateDoc(${h.doc_id}, 0, true)" title="Bookmark">${h.bookmarked ? '★ Saved' : '☆ Save'}</button>
-        ` : `<span style="font-size:0.74rem;color:var(--muted);">Federated via MINERVA</span>`;
-
-        return `
-          <article class="hit-card">
-            <div class="hit-meta-top">
-              <div>
-                <span class="tag tag-peer">${esc(h.origin_peer)}</span>
-                <span class="tag">${esc(h.lang)}</span>
-                <span class="tag">${esc(h.filetype)}</span>
-                ${spamBadge}
-              </div>
-              <span>${esc(h.url)}</span>
-            </div>
-            <a class="hit-title" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)}</a>
-            <p class="hit-snippet">${esc(h.snippet)}</p>
-            <div class="hit-footer">
-              <div>
-                Score: <strong>${Number(h.final_score).toFixed(2)}</strong> &middot;
-                BMP: ${Number(h.bmp_lexical_score).toFixed(2)} &middot;
-                QAMA-${mrl}d: ${(Number(h.qama_semantic_score)*100).toFixed(0)}% &middot;
-                Bloom pre: ${(Number(h.bloom_precision)*100).toFixed(1)}%
-              </div>
-              <div style="display:flex;gap:6px;align-items:center;">${localActions}</div>
-            </div>
-          </article>
-        `;
-      }).join('');
-    }
-
-    async function openCache(docId) {
-      const res = await fetch(`/api/doc?id=${docId}`);
-      const d = await res.json();
-      document.getElementById('modalTitle').textContent = d.title || 'Cached Document';
-      document.getElementById('modalMeta').textContent =
-        `${d.url} | lang:${d.lang} | tokens:${d.token_count} | PoliteLambda rate: ${Number(d.recrawl_rate).toFixed(2)}/day`;
-      document.getElementById('modalBody').textContent = d.body || '';
-      document.getElementById('cacheModal').classList.add('open');
-    }
-
-    async function curateDoc(docId, boostDelta, toggleBm) {
-      await fetch('/api/curate', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({doc_id: docId, boost_delta: boostDelta, toggle_bookmark: toggleBm})
-      });
-      runSearch();
-    }
-
-    function toggleIngestMode() {
-      const m = document.getElementById('idxMode').value;
-      document.getElementById('rowTitle').style.display = (m === 'custom') ? 'flex' : 'none';
-      document.getElementById('rowBody').style.display = (m === 'crawl_url') ? 'none' : 'flex';
-      if (m === 'rss' && !document.getElementById('idxBody').value) {
-        document.getElementById('idxBody').value =
-`<rss version="2.0"><channel>
-  <item>
-    <title>Zero-Copy C++20 Search Indexing at the Edge</title>
-    <link>https://edge-ir.org/posts/zero-copy-cpp20</link>
-    <description>Compact block-max inverted indexes combined with 2-bit Matryoshka vectors run smoothly under 20 MB RAM.</description>
-  </item>
-</rss>`;
-      }
-    }
-
-    async function submitIngest() {
-      const mode = document.getElementById('idxMode').value;
-      const payload = {
-        mode,
-        url: document.getElementById('idxUrl').value,
-        title: document.getElementById('idxTitle').value,
-        body: document.getElementById('idxBody').value,
-        rss_xml: document.getElementById('idxBody').value
-      };
-      const res = await fetch('/api/index', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload)
-      });
-      const out = await res.json();
-      const toast = document.getElementById('ingestToast');
-      if (!out.ok) {
-        toast.style.color = '#f87171';
-        toast.textContent = 'Error: ' + (out.error || 'Failed');
-      } else {
-        toast.style.color = '#4ade80';
-        toast.textContent = mode === 'rss'
-          ? `Imported ${out.imported_count} RSS/Atom items into mmap index!`
-          : `Indexed Doc #${out.doc_id} | DGA Spam Score: ${(Number(out.dga_spam_score)*100).toFixed(0)}% (${out.is_spam ? 'Flagged Spam' : 'Clean'})`;
-        loadStats();
-        loadFrontier();
-      }
-    }
-
-    async function loadFrontier() {
-      const res = await fetch('/api/frontier');
-      const data = await res.json();
-      document.getElementById('frontierCountTag').textContent = `Queued: ${data.queued_count}`;
-      const leaves = data.leaves || [];
-      document.getElementById('frontierLeavesBox').innerHTML = leaves.length === 0
-        ? `<p style="font-size:0.82rem;color:var(--muted);">Frontier queue empty.</p>`
-        : `<table><thead><tr><th>Leaf</th><th>URLs</th><th>Reward</th><th>Representative Host</th></tr></thead><tbody>` +
-          leaves.map(l => `<tr>
-            <td>#${l.leaf_id}</td>
-            <td>${l.url_count}</td>
-            <td><strong>${(Number(l.mean_reward)*100).toFixed(0)}%</strong></td>
-            <td title="${esc(l.sample_url)}">${esc(l.sample_host)}</td>
-          </tr>`).join('') + `</tbody></table>`;
-    }
-
-    async function popFrontierBatch() {
-      const maxKnob = Number(document.getElementById('tresMax').value || 2);
-      const res = await fetch('/api/frontier/pop', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({batch_size: 3, max_per_leaf: maxKnob})
-      });
-      const out = await res.json();
-      document.getElementById('frontierPopResult').textContent =
-        `Selected ${out.picked.length} URLs across ${out.distinct_hosts} distinct host(s) [MAX=${maxKnob}]`;
-      loadFrontier();
-    }
-
-    async function solvePoliteSchedule() {
-      const budget_R = Number(document.getElementById('polBudgetR').value || 12);
-      const host_cap_Rh = Number(document.getElementById('polCapRh').value || 2.5);
-      await fetch('/api/schedule', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({budget_R, host_cap_Rh})
-      });
-      loadStats();
-    }
-
-    async function loadPeers() {
-      const res = await fetch('/api/peers');
-      const data = await res.json();
-      const saved = data.cumulative_bytes_naive > 0
-        ? (100 * (1 - data.cumulative_bytes_sent / data.cumulative_bytes_naive)).toFixed(1) + '%'
-        : '91.7% (Proof est.)';
-
-      document.getElementById('p2pKpis').innerHTML = `
-        <div class="kpi"><div class="label">Local Node ID</div><div class="val">${esc(data.self_id)}</div><div class="hint">${data.intranet_only ? 'Intranet Isolated' : 'P2P Federated'}</div></div>
-        <div class="kpi"><div class="label">Connected Peers</div><div class="val">${(data.peers || []).filter(p=>p.online).length}/${(data.peers || []).length}</div><div class="hint">TCP/HTTP MINERVA</div></div>
-        <div class="kpi"><div class="label">Wire Traffic Sent</div><div class="val">${(Number(data.cumulative_bytes_sent)/1024).toFixed(1)} KB</div><div class="hint">Bandwidth saved: ${saved}</div></div>
-      `;
-
-      document.getElementById('btnIntranetToggle').textContent =
-        data.intranet_only ? 'Enable P2P Federation' : 'Isolate to Intranet Mode';
-      document.getElementById('btnIntranetToggle').dataset.intra = data.intranet_only ? '1' : '0';
-
-      document.querySelector('#peersTable tbody').innerHTML = (data.peers || []).map(p => `
-        <tr>
-          <td><strong>${esc(p.peer_id)}</strong></td>
-          <td>${esc(p.host)}:${p.port}</td>
-          <td>${esc(p.specialization)}</td>
-          <td>${p.doc_count}</td>
-          <td>${p.bloom_popcount}/512</td>
-          <td>${(Number(p.overlap_with_local)*100).toFixed(1)}%</td>
-          <td>${p.online ? p.last_rtt_us + ' &mu;s' : 'offline'}</td>
-        </tr>
+      container.innerHTML = data.hits.map(h => `
+        <article class="hit-card">
+          <div class="hit-meta">
+            <span class="badge peer">${esc(h.origin_peer)}</span>
+            <span class="badge score">Score ${h.final_score.toFixed(2)}</span>
+            <span class="badge pr">PR ${(h.pagerank || 1).toFixed(2)}</span>
+            <span class="badge">BMP ${h.bmp_lexical_score.toFixed(2)} | QAMA ${h.qama_semantic_score.toFixed(2)}</span>
+            <span class="badge">${esc(h.lang)} &middot; ${esc(h.filetype)}</span>
+            ${h.is_spam ? `<span class="badge spam">SPAM (${h.dga_spam_score.toFixed(2)})</span>` : ''}
+            <span>${esc(h.host)}</span>
+          </div>
+          <a class="hit-title" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)}</a>
+          <p class="hit-snippet">${esc(h.snippet)}</p>
+          <div class="hit-actions">
+            <span style="color:var(--accent);font-size:11px;">${esc(h.url)}</span>
+            <span style="flex:1;"></span>
+            ${h.origin_peer.includes('(local)') ? `
+              <button class="btn-secondary" onclick="openDocCache(${h.doc_id})">HTCache</button>
+              <button class="btn-secondary" onclick="curateDoc(${h.doc_id}, 1, false)">&#9650; Boost (${h.user_boost})</button>
+              <button class="btn-secondary" onclick="curateDoc(${h.doc_id}, 0, true)">${h.bookmarked ? '&#9733; Saved' : '&#9734; Bookmark'}</button>
+            ` : ''}
+          </div>
+        </article>
       `).join('');
     }
 
-    async function toggleIntranetServerMode() {
-      const cur = document.getElementById('btnIntranetToggle').dataset.intra === '1';
-      await fetch('/api/mode', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({intranet_only: !cur})
-      });
-      loadPeers();
-      loadStats();
+    function renderFacets(facets) {
+      const renderGroup = (title, prefix, list) => {
+        if (!list || !list.length) return '';
+        return `<div class="facet-group">
+          <div class="facet-title">${title}</div>
+          ${list.slice(0, 7).map(f => `
+            <div class="facet-item" onclick="applyFacet('${prefix}', '${escAttr(f.key)}')">
+              <span>${esc(f.key)}</span>
+              <span class="facet-cnt">${f.count}</span>
+            </div>
+          `).join('')}
+        </div>`;
+      };
+      const html =
+        renderGroup('Domains (site:)', 'site', facets.hosts) +
+        renderGroup('File Types (filetype:)', 'filetype', facets.filetypes) +
+        renderGroup('Languages (lang:)', 'lang', facets.langs);
+      document.getElementById('facets-panel').innerHTML = html || '<div class="facet-title">Dynamic Facets</div><div style="font-size:12px;color:var(--muted);">No facets for current query.</div>';
     }
 
-    async function addRemotePeer() {
-      const host = document.getElementById('newPeerHost').value;
-      const port = Number(document.getElementById('newPeerPort').value);
-      await fetch('/api/peers', {
+    async function runImageSearch() {
+      const q = document.getElementById('img-q').value;
+      const p2p = document.getElementById('chk-p2p').checked ? '1' : '0';
+      const res = await fetch(`/api/images?q=${encodeURIComponent(q)}&p2p=${p2p}`);
+      const data = await res.json();
+      const grid = document.getElementById('img-grid');
+      if (!data.images || !data.images.length) {
+        grid.innerHTML = `<div class="card"><p style="color:var(--muted);">No matching images found.</p></div>`;
+        return;
+      }
+      grid.innerHTML = data.images.map(im => `
+        <div class="img-card">
+          <a href="${esc(im.page_url)}" target="_blank" rel="noopener">
+            <img src="${esc(im.image_url)}" alt="${esc(im.alt)}" loading="lazy" />
+          </a>
+          <div class="img-card-body">
+            <strong>${esc(im.alt || im.page_title)}</strong>
+            <div style="color:var(--muted);margin-bottom:4px;">${esc(im.host)} &middot; <span style="color:#a5b4fc;">${esc(im.origin_peer)}</span></div>
+            <a href="${esc(im.page_url)}" target="_blank" rel="noopener">Open source page &rarr;</a>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function openDocCache(id) {
+      const res = await fetch('/api/doc?id=' + id);
+      if (!res.ok) return;
+      const d = await res.json();
+      document.getElementById('modal-title').textContent = d.title;
+      document.getElementById('modal-meta').textContent =
+        `${d.url} | ${d.token_count} tokens | PageRank: ${(d.pagerank||1).toFixed(2)} | DGA spam: ${d.dga_spam_score.toFixed(3)} | Recrawl p_i: ${d.recrawl_rate.toFixed(3)}`;
+      document.getElementById('modal-body').textContent = d.body;
+      document.getElementById('doc-modal').classList.add('open');
+    }
+
+    async function curateDoc(id, delta, toggleBm) {
+      await fetch('/api/curate', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({host, port})
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ doc_id: id, boost_delta: delta, toggle_bookmark: toggleBm })
       });
-      document.getElementById('peerToast').textContent = `Registered peer ${host}:${port}`;
-      loadPeers();
+      runSearch();
+      loadStats();
     }
 
     async function loadStats() {
       const res = await fetch('/api/stats');
       const s = await res.json();
-      cachedStats = s;
+      document.getElementById('pill-ram').innerHTML = `RAM: <strong>${s.rss_mb.toFixed(1)} MB</strong> (vs YaCy 600 MB)`;
+      document.getElementById('pill-peer').innerHTML = `Node: <strong>${esc(s.peer_id)}</strong>`;
+      document.getElementById('pill-docs').innerHTML = `Index: <strong>${s.doc_count}</strong> docs &middot; <strong>${s.image_count||0}</strong> imgs`;
+      document.getElementById('pill-mode').innerHTML = `Mode: <strong>${s.intranet_only ? 'Intranet-Only' : 'P2P Federated'}</strong>`;
 
-      const rss = Number(s.rss_mb || 0).toFixed(1);
-      const ratio = (600 / Math.max(1, Number(s.rss_mb || 8))).toFixed(0);
-      document.getElementById('ramBadge').textContent = `RAM: ${rss} MB (${ratio}x lighter than YaCy 600 MB)`;
+      const ratio = (s.yacy_reference_rss_mb / Math.max(0.5, s.rss_mb)).toFixed(0);
+      document.getElementById('ram-summary').innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+          <span>Mouse v0.2 C++20 Process RSS: <strong>${s.rss_mb.toFixed(2)} MB</strong></span>
+          <span style="color:var(--green);font-weight:700;">${ratio}&times; lighter than YaCy (~600 MB)</span>
+        </div>
+        <div style="color:var(--muted);font-size:12px;">
+          BMP Index Footprint: <strong>${s.index_ram_kb.toFixed(1)} KB</strong> across <strong>${s.bmp_blocks}</strong> blocks |
+          Vocab: <strong>${s.vocab_size}</strong> terms | SimHash Duplicates Skipped: <strong>${s.duplicates_skipped||0}</strong> |
+          Snapshot: <code>${esc(s.snapshot_path)}</code>
+        </div>
+      `;
 
-      // PoliteLambda table
-      const pol = s.polite_crawl || {};
-      const gain = pol.uniform_freshness > 0
-        ? (((pol.optimal_freshness - pol.uniform_freshness) / pol.uniform_freshness) * 100).toFixed(1)
-        : '0.0';
-      const polEl = document.getElementById('polSummary');
-      if (polEl) {
-        polEl.textContent = `Solved in ${pol.iterations} iteration(s) | Saturated hosts: ${pol.saturated_hosts} | Freshness F(ρ*): ${Number(pol.optimal_freshness).toFixed(2)} (+${gain}% vs uniform)`;
-      }
+      document.getElementById('proxy-status').textContent = s.proxy_running
+        ? `Active on 127.0.0.1:${s.proxy_port} (${s.proxy_indexed_count} pages auto-indexed)`
+        : 'Stopped';
+      document.getElementById('auth-status').textContent = s.admin_locked
+        ? 'LOCKED (X-Mouse-Token required)'
+        : 'Unlocked';
 
-      const tbody = document.querySelector('#polTable tbody');
-      if (tbody) {
-        tbody.innerHTML = (s.documents || []).map(d => `
-          <tr>
-            <td>#${d.id}</td>
-            <td>${esc(d.host)}</td>
-            <td>${esc(d.title)}</td>
-            <td>${Number(d.importance).toFixed(2)}</td>
-            <td>${Number(d.change_rate).toFixed(2)}</td>
-            <td><strong>${Number(d.recrawl_rate).toFixed(3)}</strong></td>
-            <td>${d.is_spam ? '<span class="tag tag-spam">SPAM</span>' : '<span class="tag tag-clean">Clean</span>'}</td>
-          </tr>
+      if (s.dga) {
+        document.getElementById('dga-sub').textContent =
+          `${s.dga.total_gates} discrete 4-bit Boolean gates (${s.dga.footprint_bytes} bytes total) — Training accuracy: ${s.dga.discrete_accuracy.toFixed(1)}%`;
+        const activeOps = s.dga.operators.filter(o => o.count > 0);
+        document.getElementById('dga-bars').innerHTML = activeOps.map(o => `
+          <div class="bar-row">
+            <span class="bar-label">[${o.op_id}] ${esc(o.name)}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, o.pct * 2.2)}%"></div></div>
+            <span style="width:68px;text-align:right;color:var(--muted);">${o.count} (${o.pct.toFixed(1)}%)</span>
+          </div>
         `).join('');
       }
 
-      // Internals KPIs & DGA 16-operator bars
-      const kpiBox = document.getElementById('internalKpis');
-      if (kpiBox) {
-        kpiBox.innerHTML = `
-          <div class="kpi"><div class="label">Process RSS Memory</div><div class="val">${rss} MB</div><div class="hint">YaCy baseline: ~600 MB</div></div>
-          <div class="kpi"><div class="label">Local Index Structures</div><div class="val">${Number(s.index_ram_kb).toFixed(1)} KB</div><div class="hint">${s.doc_count} docs &middot; ${s.vocab_size} terms &middot; ${s.bmp_blocks} BMP blocks</div></div>
-          <div class="kpi"><div class="label">QAMA 2-Bit Semantic</div><div class="val">32 B/doc</div><div class="hint">1M docs &approx; 30.5 MB (POPCNT)</div></div>
-          <div class="kpi"><div class="label">DGA Spam Circuit</div><div class="val">${s.dga.footprint_bytes} Bytes</div><div class="hint">${s.dga.total_gates} 4-bit gates &middot; ${Number(s.dga.discrete_accuracy).toFixed(1)}% acc</div></div>
-        `;
-      }
-
-      const dgaMeta = document.getElementById('dgaMeta');
-      if (dgaMeta && s.dga) {
-        const sumPct = (s.dga.operators || []).reduce((a, g) => a + Number(g.pct), 0);
-        dgaMeta.textContent = `Post-collapse Discrete Accuracy: ${Number(s.dga.discrete_accuracy).toFixed(1)}% | Model Size: ${s.dga.footprint_bytes} bytes | Operator Sum: ${sumPct.toFixed(1)}%`;
-        document.getElementById('dgaBars').innerHTML = (s.dga.operators || []).map(g => `
-          <div>
-            <div style="display:flex;justify-content:space-between;font-size:0.75rem;margin-bottom:3px;">
-              <span>Op ${g.op_id}: <strong>${esc(g.name)}</strong></span>
-              <span style="color:var(--muted);">${g.count} (${Number(g.pct).toFixed(1)}%)</span>
-            </div>
-            <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, Number(g.pct)*3)}%"></div></div>
-          </div>
+      if (s.documents) {
+        document.getElementById('docs-tbody').innerHTML = s.documents.map(d => `
+          <tr>
+            <td>${d.id}</td>
+            <td><a href="${esc(d.url)}" target="_blank">${esc(d.title.slice(0, 48))}</a></td>
+            <td>${esc(d.host)}</td>
+            <td>${esc(d.filetype)}</td>
+            <td style="color:var(--accent);font-weight:600;">${(d.pagerank||1).toFixed(2)}</td>
+            <td style="color:var(--green);">${d.recrawl_rate.toFixed(3)}</td>
+            <td>${d.is_spam ? `<span style="color:var(--red);">SPAM (${d.dga_spam_score.toFixed(2)})</span>` : d.dga_spam_score.toFixed(2)}</td>
+          </tr>
         `).join('');
       }
     }
 
+    async function loadPeers() {
+      const res = await fetch('/api/peers');
+      const data = await res.json();
+      document.getElementById('peers-tbody').innerHTML = (data.peers || []).map(p => `
+        <tr>
+          <td><strong>${esc(p.peer_id)}</strong><br/><span style="color:var(--muted);font-size:11px;">${esc(p.host)}:${p.port}</span></td>
+          <td>${esc(p.specialization)}</td>
+          <td>${p.doc_count}</td>
+          <td>${(p.overlap_with_local * 100).toFixed(1)}%</td>
+          <td style="color:${p.online ? 'var(--green)' : 'var(--red)'};">${p.online ? (p.last_rtt_us + ' us') : 'offline'}</td>
+        </tr>
+      `).join('');
+
+      const sent = data.cumulative_bytes_sent || 0;
+      const naive = data.cumulative_bytes_naive || 0;
+      const pct = naive > 0 ? (100 * (1 - sent / naive)).toFixed(1) : '0.0';
+      document.getElementById('p2p-savings').innerHTML = `
+        Cumulative Proof Bloom P2P Wire Traffic: <strong>${(sent / 1024).toFixed(2)} KB</strong>
+        vs Naive Broadcast <strong>${(naive / 1024).toFixed(2)} KB</strong>
+        (<span style="color:var(--green);font-weight:700;">${pct}% bandwidth saved</span>)
+      `;
+    }
+
+    async function toggleIntranet() {
+      const stats = await (await fetch('/api/stats')).json();
+      await fetch('/api/mode', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ intranet_only: !stats.intranet_only })
+      });
+      await loadStats();
+      await loadPeers();
+      await runSearch();
+    }
+
+    async function addPeer() {
+      const host = document.getElementById('peer-host').value;
+      const port = Number(document.getElementById('peer-port').value);
+      await fetch('/api/peers', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ host, port })
+      });
+      loadPeers();
+    }
+
+    async function loadFrontier() {
+      const res = await fetch('/api/frontier');
+      const data = await res.json();
+      document.getElementById('frontier-tbody').innerHTML = (data.leaves || []).map(l => `
+        <tr>
+          <td>#${l.leaf_id}</td>
+          <td>${l.url_count}</td>
+          <td style="color:var(--green);">${l.mean_reward.toFixed(3)}</td>
+          <td>${esc(l.sample_host)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function popFrontier() {
+      await fetch('/api/frontier/pop', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ batch_size: 3, max_per_leaf: 2 })
+      });
+      loadFrontier();
+      loadSpiderStatus();
+    }
+
+    async function startSpider() {
+      const maxPages = Number(document.getElementById('spider-max').value) || 4;
+      const res = await fetch('/api/spider/start', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ max_pages: maxPages, max_per_leaf: 2 })
+      });
+      if (res.status === 401) { alert('Admin token required — unlock in Engine tab.'); return; }
+      loadSpiderStatus();
+      clearInterval(spiderPollTimer);
+      spiderPollTimer = setInterval(async () => {
+        const running = await loadSpiderStatus();
+        if (!running) {
+          clearInterval(spiderPollTimer);
+          loadFrontier();
+          loadStats();
+          runSearch();
+        }
+      }, 900);
+    }
+
+    async function stopSpider() {
+      await fetch('/api/spider/stop', { method: 'POST', headers: apiHeaders({'Content-Type':'application/json'}), body: '{}' });
+      loadSpiderStatus();
+    }
+
+    async function loadSpiderStatus() {
+      const res = await fetch('/api/spider/status');
+      const d = await res.json();
+      document.getElementById('spider-stats').textContent =
+        `Status: ${d.running ? 'RUNNING' : 'IDLE'} | Pages Indexed: ${d.pages_indexed} | robots.txt Blocked: ${d.robots_blocked} | Frontier Queued: ${d.frontier_queued}`;
+      if (d.logs && d.logs.length) {
+        document.getElementById('spider-logs').textContent = d.logs.join('\n');
+      }
+      return d.running;
+    }
+
+    async function runSchedule() {
+      const R = Number(document.getElementById('sched-r').value);
+      const Rh = Number(document.getElementById('sched-rh').value);
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ budget_R: R, host_cap_Rh: Rh })
+      });
+      const d = await res.json();
+      document.getElementById('sched-result').innerHTML =
+        `Converged in <strong>${d.iterations}</strong> iterations | Saturated hosts: <strong>${d.saturated_hosts}</strong> | Optimal Freshness: <strong style="color:var(--green);">${d.optimal_freshness.toFixed(2)}</strong> (vs Uniform ${d.uniform_freshness.toFixed(2)})`;
+      loadStats();
+    }
+
+    function onIdxModeChange() {
+      const m = document.getElementById('idx-mode').value;
+      const urlEl = document.getElementById('idx-url');
+      const titleEl = document.getElementById('idx-title');
+      const bodyEl = document.getElementById('idx-body');
+
+      titleEl.style.display = (m === 'custom') ? 'block' : 'none';
+      bodyEl.style.display = (m === 'local_dir' || m === 'crawl_url') ? 'none' : 'block';
+
+      if (m === 'local_dir') {
+        urlEl.placeholder = 'Local directory path (e.g. include/mouse or F:/documents)';
+        urlEl.value = 'include/mouse';
+      } else if (m === 'crawl_url') {
+        urlEl.placeholder = 'https://github.com/pisa-engine/BMP';
+        urlEl.value = 'https://github.com/pisa-engine/BMP';
+      } else if (m === 'sitemap') {
+        urlEl.placeholder = 'Sitemap URL (optional if pasting XML below)';
+        urlEl.value = '';
+        bodyEl.value = `<urlset><url><loc>https://github.com/RAIVNLab/MRL</loc></url><url><loc>https://github.com/Felix-Petersen/difflogic</loc></url></urlset>`;
+      } else if (m === 'mediawiki') {
+        urlEl.value = 'https://wiki.local/wiki/';
+        bodyEl.value = `<mediawiki><page><title>Zero Copy C++20 Search</title><revision><text>'''Mouse''' uses [[POSIX mmap]] and [[SIMD popcount]] for lightweight decentralized web search.</text></revision></page></mediawiki>`;
+      } else if (m === 'oaipmh') {
+        urlEl.value = '';
+        bodyEl.value = `<OAI-PMH><record><header><identifier>oai:arxiv.org:2501.00001</identifier></header><metadata><dc:title>Sub-Millisecond Sparse Retrieval on Edge Devices</dc:title><dc:creator>A. Kumar</dc:creator><dc:description>Evaluates 2-bit quantized Matryoshka vectors and Block-Max Pruning on low-memory hardware.</dc:description><dc:identifier>https://arxiv.org/abs/2501.00001</dc:identifier></metadata></record></OAI-PMH>`;
+      } else if (m === 'rss') {
+        urlEl.value = 'https://local.mouse/feed.rss';
+        bodyEl.value = `<rss><channel><item><title>Mouse v0.2 Released</title><link>https://mouse-search.org/news/v0-2</link><description>Adds autonomous spider, PDF extraction, Image search, OpenSearch, and Gossip P2P.</description></item></channel></rss>`;
+      } else {
+        urlEl.value = 'https://intranet.local/engineering-note';
+      }
+    }
+
+    async function submitIndex() {
+      const mode = document.getElementById('idx-mode').value;
+      const urlOrPath = document.getElementById('idx-url').value;
+      const title = document.getElementById('idx-title').value;
+      const body = document.getElementById('idx-body').value;
+
+      const payload = { mode, url: urlOrPath, path: urlOrPath, title, body, rss_xml: body };
+      const res = await fetch('/api/index', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify(payload)
+      });
+      const d = await res.json();
+      const st = document.getElementById('idx-status');
+      if (!d.ok) {
+        st.style.color = 'var(--red)';
+        st.textContent = 'Error: ' + (d.error || 'Failed');
+        return;
+      }
+      st.style.color = 'var(--green)';
+      if (d.imported_count !== undefined) {
+        st.textContent = `Imported ${d.imported_count} documents into BMP + QAMA index!`;
+      } else if (d.queued_urls !== undefined) {
+        st.textContent = `Queued ${d.queued_urls} sitemap URLs into TRES Tree-Frontier!`;
+      } else {
+        st.textContent = d.duplicate_skipped
+          ? `Skipped near-duplicate via 64-bit SimHash (matched #${d.doc_id})`
+          : `Indexed #${d.doc_id} (DGA spam: ${d.dga_spam_score.toFixed(2)}, ${d.is_spam ? 'FLAGGED SPAM' : 'CLEAN'})`;
+      }
+      loadStats();
+      loadFrontier();
+      runSearch();
+    }
+
+    async function toggleProxy(enable) {
+      const port = Number(document.getElementById('proxy-port').value) || 8088;
+      await fetch('/api/proxy', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ enable, port })
+      });
+      loadStats();
+    }
+
+    async function applyAdminToken() {
+      currentAdminToken = document.getElementById('admin-token-in').value;
+      await fetch('/api/auth', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ admin_token: currentAdminToken })
+      });
+      loadStats();
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+    function escAttr(s) {
+      return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    // Support OpenSearch /?q=... query parameter at boot!
+    const bootParams = new URLSearchParams(window.location.search);
+    if (bootParams.get('q')) {
+      document.getElementById('q').value = bootParams.get('q');
+    }
     loadStats();
     runSearch();
   </script>

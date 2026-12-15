@@ -3,11 +3,41 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mouse {
 
 using DocId = uint32_t;
+
+struct ImageRecord {
+    std::string image_url;
+    std::string alt;
+    std::string page_url;
+    std::string page_title;
+    std::string host;
+};
+
+struct ImageHit {
+    std::string image_url;
+    std::string alt;
+    std::string page_url;
+    std::string page_title;
+    std::string host;
+    std::string origin_peer = "local";
+    float score = 0.0f;
+};
+
+struct FacetCount {
+    std::string key;
+    uint32_t count = 0;
+};
+
+struct SearchFacets {
+    std::vector<FacetCount> hosts;
+    std::vector<FacetCount> filetypes;
+    std::vector<FacetCount> langs;
+};
 
 struct Document {
     DocId id = 0;
@@ -19,9 +49,15 @@ struct Document {
     std::string filetype = "html";
     uint64_t crawled_at = 0;
     uint32_t token_count = 0;
+    uint64_t content_simhash = 0;
 
-    // PoliteBinaryLambdaCrawl parameters (SIGIR 2019)
-    float importance = 1.0f;    // mu_i
+    // Outbound links & extracted images (for PageRank & Image Search)
+    std::vector<std::string> outlinks;
+    std::vector<std::pair<std::string, std::string>> images; // (img_url, alt)
+
+    // PageRank + PoliteBinaryLambdaCrawl parameters (SIGIR 2019)
+    float pagerank = 1.0f;
+    float importance = 1.0f;    // mu_i (blended prior + link-graph PageRank)
     float change_rate = 0.2f;   // Delta_i (changes/day)
     float recrawl_rate = 0.0f;  // Optimal rho_i* solved under politeness constraints
 
@@ -36,6 +72,7 @@ struct Document {
 
 struct QuerySpec {
     std::string raw_query;
+    std::vector<std::string> raw_terms; // unstemmed tokens for spellcheck & autocomplete
     std::vector<std::string> terms;
     std::vector<std::string> phrases;
     std::vector<std::string> exclude_terms;
@@ -65,6 +102,7 @@ struct SearchHit {
     float final_score = 0.0f;
     float bmp_lexical_score = 0.0f;
     float qama_semantic_score = 0.0f;
+    float pagerank = 1.0f;
     float bloom_precision = 1.0f;
     float dga_spam_score = 0.0f;
     bool is_spam = false;
@@ -86,8 +124,12 @@ struct SearchDiagnostics {
     uint32_t active_query_terms = 0;
     uint32_t expanded_query_terms = 0;
     uint32_t spam_filtered_count = 0;
+    uint32_t duplicates_skipped = 0;
 
     std::string query_intent = "GENERAL";
+    std::string did_you_mean;
+    SearchFacets facets;
+
     uint32_t peers_known = 0;
     uint32_t peers_contacted = 0;
     uint64_t p2p_bytes_sent = 0;

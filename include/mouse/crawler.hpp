@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <numeric>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -458,33 +459,40 @@ public:
         std::string title;
         std::string clean_text;
         std::vector<std::pair<std::string, std::string>> outlinks; // (url, anchor_text)
+        std::vector<std::pair<std::string, std::string>> images;   // (img_url, alt_text)
     };
 
     static ParsedPage parse_html(std::string_view html, std::string_view base_url = "") {
         ParsedPage out;
         out.title = extract_tag_text(html, "title");
 
-        // Extract <a href="...">anchor</a> links
         size_t pos = 0;
         std::string lower(html.size(), '\0');
         std::transform(html.begin(), html.end(), lower.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
+        auto extract_attr = [&](size_t tstart, size_t tend, std::string_view attr_eq) -> std::string {
+            size_t ap = lower.find(attr_eq, tstart);
+            if (ap == std::string::npos || ap >= tend) return "";
+            size_t vs = ap + attr_eq.size();
+            if (vs >= tend) return "";
+            char q = html[vs];
+            if (q == '"' || q == '\'') {
+                ++vs;
+                size_t ve = html.find(q, vs);
+                if (ve != std::string_view::npos && ve < tend) {
+                    return std::string(html.substr(vs, ve - vs));
+                }
+            }
+            return "";
+        };
+
+        // Extract <a href="...">anchor</a> links
         while ((pos = lower.find("<a ", pos)) != std::string::npos) {
             size_t tag_end = lower.find('>', pos);
             if (tag_end == std::string::npos) break;
-            size_t href_pos = lower.find("href=", pos);
-            if (href_pos != std::string::npos && href_pos < tag_end) {
-                size_t vstart = href_pos + 5;
-                char quote = html[vstart];
-                std::string href;
-                if (quote == '"' || quote == '\'') {
-                    ++vstart;
-                    size_t vend = html.find(quote, vstart);
-                    if (vend != std::string_view::npos && vend < tag_end) {
-                        href.assign(html.substr(vstart, vend - vstart));
-                    }
-                }
+            std::string href = extract_attr(pos, tag_end, "href=");
+            if (!href.empty()) {
                 size_t close_a = lower.find("</a>", tag_end);
                 std::string anchor;
                 if (close_a != std::string::npos && close_a > tag_end + 1) {
@@ -498,6 +506,22 @@ public:
             pos = tag_end + 1;
         }
 
+        // Extract <img src="..." alt="..."> for Image Search
+        pos = 0;
+        while ((pos = lower.find("<img", pos)) != std::string::npos) {
+            size_t tag_end = lower.find('>', pos);
+            if (tag_end == std::string::npos) break;
+            std::string src = extract_attr(pos, tag_end, "src=");
+            std::string alt = extract_attr(pos, tag_end, "alt=");
+            std::string resolved = (src.rfind("data:image/", 0) == 0)
+                ? src
+                : resolve_url(base_url, src);
+            if (!resolved.empty()) {
+                out.images.push_back({std::move(resolved), std::move(alt)});
+            }
+            pos = tag_end + 1;
+        }
+
         // Remove <script> and <style> blocks before stripping tags
         std::string cleaned(html);
         erase_block_ci(cleaned, "<script", "</script>");
@@ -507,6 +531,22 @@ public:
             out.title = out.clean_text.substr(0, std::min<size_t>(72, out.clean_text.size()));
         }
         return out;
+    }
+
+    // Standard sitemap.xml / sitemapindex parser (<loc>...</loc>)
+    static std::vector<std::string> parse_sitemap_xml(std::string_view xml) {
+        std::vector<std::string> urls;
+        size_t pos = 0;
+        while ((pos = xml.find("<loc>", pos)) != std::string_view::npos) {
+            size_t end_l = xml.find("</loc>", pos + 5);
+            if (end_l == std::string_view::npos) break;
+            std::string u = strip_tags(xml.substr(pos + 5, end_l - (pos + 5)));
+            if (u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0) {
+                urls.push_back(std::move(u));
+            }
+            pos = end_l + 6;
+        }
+        return urls;
     }
 
     // YaCy-parity open standard: RSS 2.0 & Atom XML feed importer (zero external XML deps)
@@ -767,6 +807,138 @@ private:
         if (href[0] == '/') return origin + std::string(href);
         return origin + "/" + std::string(href);
     }
+};
+
+// RFC 9309 robots.txt parser & per-host politeness / disallow rule cache
+struct RobotsTxtPolicy {
+    std::vector<std::string> allow_prefixes;
+    std::vector<std::string> disallow_prefixes;
+    std::vector<std::string> sitemaps;
+    double crawl_delay_sec = 0.25;
+
+    static RobotsTxtPolicy parse(std::string_view txt) {
+        RobotsTxtPolicy pol;
+        std::istringstream iss{std::string(txt)};
+        std::string line;
+        bool applies = false;
+
+        auto trim = [](std::string s) {
+            size_t hash = s.find('#');
+            if (hash != std::string::npos) s.erase(hash);
+            size_t a = 0;
+            while (a < s.size() && std::isspace(static_cast<unsigned char>(s[a]))) ++a;
+            size_t b = s.size();
+            while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
+            return s.substr(a, b - a);
+        };
+
+        while (std::getline(iss, line)) {
+            line = trim(std::move(line));
+            if (line.empty()) continue;
+            size_t colon = line.find(':');
+            if (colon == std::string::npos) continue;
+
+            std::string key = trim(line.substr(0, colon));
+            std::string val = trim(line.substr(colon + 1));
+            std::transform(key.begin(), key.end(), key.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+            if (key == "user-agent") {
+                std::string lv = val;
+                std::transform(lv.begin(), lv.end(), lv.begin(),
+                               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                applies = (lv == "*" || lv.find("mousesearch") != std::string::npos || lv.find("mouse") != std::string::npos);
+            } else if (key == "sitemap" && !val.empty()) {
+                pol.sitemaps.push_back(val);
+            } else if (applies) {
+                if (key == "disallow" && !val.empty()) {
+                    pol.disallow_prefixes.push_back(val);
+                } else if (key == "allow" && !val.empty()) {
+                    pol.allow_prefixes.push_back(val);
+                } else if (key == "crawl-delay") {
+                    try { pol.crawl_delay_sec = std::clamp(std::stod(val), 0.05, 10.0); } catch (...) {}
+                }
+            }
+        }
+        return pol;
+    }
+
+    static bool match_rule(std::string_view pattern, std::string_view path) {
+        if (pattern.empty()) return false;
+        bool end_anchor = (pattern.back() == '$');
+        if (end_anchor) pattern.remove_suffix(1);
+
+        size_t pi = 0, ti = 0;
+        size_t star_p = std::string_view::npos, star_t = 0;
+        while (ti < path.size()) {
+            if (!end_anchor && pi == pattern.size()) return true;
+            if (pi < pattern.size() && pattern[pi] == '*') {
+                star_p = pi++;
+                star_t = ti;
+            } else if (pi < pattern.size() && pattern[pi] == path[ti]) {
+                ++pi;
+                ++ti;
+            } else if (star_p != std::string_view::npos) {
+                pi = star_p + 1;
+                ti = ++star_t;
+            } else {
+                return false;
+            }
+        }
+        while (pi < pattern.size() && pattern[pi] == '*') ++pi;
+        return pi == pattern.size();
+    }
+
+    bool is_allowed(std::string_view url) const {
+        size_t scheme = url.find("://");
+        size_t path_pos = (scheme == std::string_view::npos) ? url.find('/') : url.find('/', scheme + 3);
+        std::string_view path = (path_pos == std::string_view::npos) ? "/" : url.substr(path_pos);
+
+        size_t best_allow = 0;
+        for (const auto& a : allow_prefixes) {
+            if (match_rule(a, path)) best_allow = std::max(best_allow, a.size());
+        }
+        size_t best_disallow = 0;
+        for (const auto& d : disallow_prefixes) {
+            if (match_rule(d, path)) best_disallow = std::max(best_disallow, d.size());
+        }
+        return best_allow >= best_disallow;
+    }
+};
+
+class RobotsTxtCache {
+public:
+    bool check_url(const std::string& url, double* delay_out = nullptr) {
+        size_t scheme = url.find("://");
+        if (scheme == std::string::npos) return true;
+        size_t slash = url.find('/', scheme + 3);
+        std::string origin = (slash == std::string::npos) ? url : url.substr(0, slash);
+
+        RobotsTxtPolicy pol;
+        bool found = false;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            auto it = policies_.find(origin);
+            if (it != policies_.end()) {
+                pol = it->second;
+                found = true;
+            }
+        }
+        if (!found) {
+            std::string body, err;
+            if (WebExtractor::fetch_url(origin + "/robots.txt", body, err)) {
+                pol = RobotsTxtPolicy::parse(body);
+            }
+            std::lock_guard<std::mutex> lk(mu_);
+            policies_[origin] = pol;
+        }
+        if (delay_out) *delay_out = pol.crawl_delay_sec;
+        return pol.is_allowed(url);
+    }
+
+private:
+    std::mutex mu_;
+    std::unordered_map<std::string, RobotsTxtPolicy> policies_;
 };
 
 } // namespace mouse

@@ -129,7 +129,9 @@ void test_bmp_exactness_and_mmap() {
             title = "Doc 36 Block Max Pruning Exact Sparse Retrieval";
             topic = "block max pruning accelerates block max pruning over inverted index blocks";
         } else if (i % 12 == 0) {
-            topic += " block pruning";
+            topic += " block pruning chapter" + std::to_string(i * 17) +
+                     " edition" + std::to_string(i * 31) +
+                     " volume" + std::to_string(i * 7);
         }
         docs.push_back(SeedCorpus::make_doc("https://test.mouse/doc-" + std::to_string(i), title, topic));
     }
@@ -247,10 +249,193 @@ void test_live_p2p_federation() {
     pass("Live 3-Node TCP/HTTP P2P Federation (MINERVA routing + Proof Bloom filter)");
 }
 
+void test_robots_txt_and_sitemap() {
+    std::string robots =
+        "User-agent: *\n"
+        "Disallow: /private/\n"
+        "Allow: /private/public-doc.html\n"
+        "Disallow: /*.tmp$\n"
+        "Crawl-delay: 1.5\n"
+        "Sitemap: https://example.org/sitemap.xml\n";
+
+    auto pol = RobotsTxtPolicy::parse(robots);
+    CHECK(!pol.is_allowed("/private/secret.html"), "robots.txt blocks /private/secret.html");
+    CHECK(pol.is_allowed("/private/public-doc.html"), "robots.txt longest-match Allow overrides Disallow");
+    CHECK(!pol.is_allowed("/cache/file.tmp"), "robots.txt wildcard + $ anchor works");
+    CHECK(pol.is_allowed("/docs/index.html"), "robots.txt allows normal public path");
+    CHECK(std::abs(pol.crawl_delay_sec - 1.5) < 1e-6, "robots.txt parses Crawl-delay");
+    CHECK(pol.sitemaps.size() == 1 && pol.sitemaps[0] == "https://example.org/sitemap.xml",
+          "robots.txt extracts Sitemap URL");
+
+    std::string sm = "<urlset><url><loc>https://a.org/1</loc></url><url><loc>https://a.org/2</loc></url></urlset>";
+    auto urls = WebExtractor::parse_sitemap_xml(sm);
+    CHECK(urls.size() == 2 && urls[0] == "https://a.org/1", "sitemap.xml parser extracts <loc> URLs");
+    pass("RFC 9309 robots.txt policy (Allow/Disallow/Wildcards/Crawl-delay) & sitemap.xml");
+}
+
+void test_pdf_local_folder_and_wiki_oaipmh() {
+    std::string tmp_dir = "/tmp/mouse_folder_test";
+    std::filesystem::remove_all(tmp_dir);
+    std::filesystem::create_directories(tmp_dir);
+
+    // 1. Write synthetic uncompressed PDF stream with Title + BT/Tj/TJ/ET operators
+    std::string raw_pdf =
+        "%PDF-1.4\n"
+        "1 0 obj << /Title (Quantum Sparse Index Manual) >> endobj\n"
+        "2 0 obj << /Length 96 >> stream\n"
+        "BT /F1 12 Tf 72 720 Td (Block Max Pruning inside native PDF manual) Tj "
+        "[(Matryoshka ) -120 (quantization)] TJ ET\n"
+        "endstream endobj\n%%EOF\n";
+    {
+        std::ofstream pf(tmp_dir + "/manual.pdf", std::ios::binary);
+        pf.write(raw_pdf.data(), static_cast<std::streamsize>(raw_pdf.size()));
+        std::ofstream mf(tmp_dir + "/notes.md");
+        mf << "# Local Intranet Architecture\nZero copy mmap index for engineering teams.\n";
+    }
+
+    auto folder_docs = FileIndexer::crawl_local_directory(tmp_dir, 50);
+    CHECK(folder_docs.size() == 2, "Recursive local folder crawler indexed both .pdf and .md");
+
+    bool found_pdf = false;
+    for (const auto& d : folder_docs) {
+        if (d.filetype == "pdf") {
+            found_pdf = true;
+            CHECK(d.title == "Quantum Sparse Index Manual", "PDF extractor parsed /Title dictionary");
+            CHECK(d.body.find("Block Max Pruning") != std::string::npos &&
+                  d.body.find("Matryoshka") != std::string::npos,
+                  "PDF extractor decoded Tj and TJ text operators");
+        }
+    }
+    CHECK(found_pdf, "PDF document detected with filetype=pdf");
+    std::filesystem::remove_all(tmp_dir);
+
+    // 2. MediaWiki XML & OAI-PMH XML importers
+    std::string wiki_xml =
+        "<mediawiki><page><title>Decentralized Search</title><revision>"
+        "<text>'''Mouse''' uses [[Block-Max Pruning|BMP]] and {{Cite web|url=x}} for P2P search.</text>"
+        "</revision></page></mediawiki>";
+    auto wdocs = FileIndexer::parse_mediawiki_xml(wiki_xml, "https://wiki.mouse/w/");
+    CHECK(wdocs.size() == 1 && wdocs[0].body.find("BMP") != std::string::npos &&
+          wdocs[0].body.find("{{") == std::string::npos,
+          "MediaWiki XML parser strips wiki templates & links cleanly");
+
+    std::string oai_xml =
+        "<OAI-PMH><record><header><identifier>oai:test:1</identifier></header><metadata>"
+        "<dc:title>Optimal Politeness Crawling</dc:title><dc:creator>Kolobov</dc:creator>"
+        "<dc:description>Freshness optimization under host politeness constraints.</dc:description>"
+        "<dc:identifier>https://arxiv.org/abs/1905.00001</dc:identifier>"
+        "</metadata></record></OAI-PMH>";
+    auto odocs = FileIndexer::parse_oaipmh_xml(oai_xml);
+    CHECK(odocs.size() == 1 && odocs[0].url == "https://arxiv.org/abs/1905.00001",
+          "OAI-PMH Dublin Core XML parser extracts academic record");
+    pass("Native PDF text extractor, Local Folder crawler, MediaWiki XML & OAI-PMH connectors");
+}
+
+void test_simhash_pagerank_spellcheck_facets_and_images() {
+    BmpIndex idx;
+
+    // Hub doc cited by 2 other docs -> must achieve higher Link-Graph PageRank!
+    Document hub = SeedCorpus::make_doc(
+        "https://ir.org/bmp-core",
+        "Matryoshka Block Max Pruning Reference",
+        "Matryoshka quantization and block max pruning accelerate neural sparse retrieval across inverted index blocks on modern CPU hardware.",
+        1.0f, 0.2f, {}, {{"https://ir.org/img/bmp.svg", "BMP Architecture Chart"}});
+    Document citer1 = SeedCorpus::make_doc(
+        "https://ir.org/paper-1",
+        "Follow-up Study One",
+        "Builds upon sparse retrieval methods and inverted index pruning.",
+        1.0f, 0.2f, {"https://ir.org/bmp-core"});
+    Document citer2 = SeedCorpus::make_doc(
+        "https://other.org/paper-2",
+        "Follow-up Study Two",
+        "Evaluates distributed search systems across peer clusters.",
+        1.0f, 0.2f, {"https://ir.org/bmp-core"});
+
+    idx.upsert_batch({hub, citer1, citer2});
+
+    // Near-duplicate mirror on a DIFFERENT URL -> SimHash must skip it!
+    Document mirror = SeedCorpus::make_doc(
+        "https://mirror-site.org/copied-bmp-core",
+        "Matryoshka Block Max Pruning Reference",
+        "Matryoshka quantization and block max pruning accelerate neural sparse retrieval across inverted index blocks on modern CPU hardware.");
+    bool dup_skipped = false;
+    idx.upsert_document(mirror, true, &dup_skipped);
+    CHECK(dup_skipped && idx.duplicates_skipped() == 1 && idx.doc_count() == 3,
+          "64-bit Charikar SimHash detects & skips near-duplicate mirror URL");
+
+    // Verify iterative PageRank boosted hub (id 0) > citer1 (id 1)
+    Document saved_hub, saved_citer;
+    idx.get_document(0, saved_hub);
+    idx.get_document(1, saved_citer);
+    CHECK(saved_hub.pagerank > saved_citer.pagerank + 0.2f,
+          "Iterative Link-Graph PageRank assigns higher authority to cited hub document");
+
+    // Verify prefix autocomplete
+    auto sugs = idx.suggest_completions("matry", 5);
+    CHECK(!sugs.empty() && sugs[0] == "matryoshka", "Prefix autocomplete suggests 'matryoshka' for 'matry'");
+
+    // Verify Levenshtein 'Did you mean?' spellcheck + dynamic facets
+    QuerySpec typo_q = TextProcessor::parse_query("matryshka quantizaton");
+    SearchDiagnostics diag;
+    idx.search(typo_q, &diag);
+    CHECK(diag.did_you_mean == "matryoshka quantization",
+          "Levenshtein spellcheck suggests 'matryoshka quantization' for typo query");
+
+    QuerySpec ok_q = TextProcessor::parse_query("sparse retrieval");
+    SearchDiagnostics diag2;
+    idx.search(ok_q, &diag2);
+    CHECK(!diag2.facets.hosts.empty() && !diag2.facets.filetypes.empty(),
+          "Search populates dynamic host & filetype facets");
+
+    // Verify Image Search
+    auto imgs = idx.search_images("architecture chart", 8);
+    CHECK(imgs.size() == 1 && imgs[0].image_url == "https://ir.org/img/bmp.svg",
+          "Image Search retrieves matching <img> by alt/title terms");
+    pass("SimHash near-dedup, Link-Graph PageRank, Autocomplete, Spellcheck, Facets & Image Search");
+}
+
+void test_gossip_autodiscovery_and_opensearch() {
+    std::string tmp = "/tmp/mouse_gossip_test";
+    std::filesystem::remove_all(tmp);
+
+    MouseNode node_c("node-c", "Leaf Peer C", tmp + "/c");
+    node_c.load_or_seed(SeedCorpus::gamma_docs());
+    CHECK(node_c.start_http("127.0.0.1", 19283), "Started node-c on 19283");
+
+    MouseNode node_b("node-b", "Relay Peer B", tmp + "/b");
+    node_b.load_or_seed(SeedCorpus::beta_docs());
+    node_b.p2p().add_peer("127.0.0.1", 19283, "node-c");
+    node_b.p2p().sync_manifests();
+    CHECK(node_b.start_http("127.0.0.1", 19282), "Started node-b on 19282");
+
+    // node-a ONLY connects to node-b (19282) — Gossip must auto-discover node-c (19283)!
+    MouseNode node_a("node-a", "Bootstrap Peer A", tmp + "/a");
+    node_a.load_or_seed(SeedCorpus::alpha_docs());
+    CHECK(node_a.start_http("127.0.0.1", 19281), "Started node-a on 19281");
+    node_a.p2p().add_peer("127.0.0.1", 19282);
+    size_t alive = node_a.p2p().sync_manifests();
+    CHECK(alive == 2 && node_a.p2p().peers_snapshot().size() == 2,
+          "Gossip Peer Exchange automatically discovered node-c through node-b!");
+
+    // Verify OpenSearch XML endpoint on node-a
+    std::string os_xml, err;
+    CHECK(WebExtractor::fetch_url("http://127.0.0.1:19281/opensearch.xml", os_xml, err),
+          "Fetched /opensearch.xml over HTTP");
+    CHECK(os_xml.find("<OpenSearchDescription") != std::string::npos &&
+          os_xml.find("{searchTerms}") != std::string::npos,
+          "OpenSearch XML serves valid search template");
+
+    node_a.stop_http();
+    node_b.stop_http();
+    node_c.stop_http();
+    std::filesystem::remove_all(tmp);
+    pass("Gossip P2P Auto-Discovery (A -> B -> discovers C) & W3C OpenSearch XML");
+}
+
 } // namespace
 
 int main() {
-    std::cout << "Running Mouse C++20 Search Engine Test Suite...\n";
+    std::cout << "Running Mouse v0.2 C++20 Search Engine Test Suite...\n";
     test_tokenizer_and_query_syntax();
     test_proof_bloom_summary();
     test_mrl_qama_2bit_embeddings();
@@ -258,7 +443,11 @@ int main() {
     test_bmp_exactness_and_mmap();
     test_tres_and_polite_lambda_crawl();
     test_live_p2p_federation();
-    std::cout << "All " << g_passed << "/7 test suites PASSED! (Process RSS: "
+    test_robots_txt_and_sitemap();
+    test_pdf_local_folder_and_wiki_oaipmh();
+    test_simhash_pagerank_spellcheck_facets_and_images();
+    test_gossip_autodiscovery_and_opensearch();
+    std::cout << "All " << g_passed << "/11 test suites PASSED! (Process RSS: "
               << MouseNode::read_process_rss_mb() << " MB)\n";
     return 0;
 }

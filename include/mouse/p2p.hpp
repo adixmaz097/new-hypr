@@ -38,6 +38,8 @@ public:
     MinervaP2PRouter(std::string self_id, std::string specialization = "General Web")
         : self_id_(std::move(self_id)), specialization_(std::move(specialization)) {}
 
+    void set_self_port(uint16_t p) { self_port_ = p; }
+
     void set_intranet_only(bool intranet_only) {
         std::lock_guard<std::mutex> lk(mu_);
         intranet_only_ = intranet_only;
@@ -48,19 +50,24 @@ public:
         return intranet_only_;
     }
 
-    void add_peer(const std::string& host, uint16_t port, const std::string& hint_id = "") {
+    bool add_peer(const std::string& host, uint16_t port, const std::string& hint_id = "") {
+        if (port == 0 || (port == self_port_ && (host == "127.0.0.1" || host == "localhost" || host == "0.0.0.0"))) {
+            return false;
+        }
         std::lock_guard<std::mutex> lk(mu_);
+        if (peers_.size() >= 64) return false; // Flood cap
         for (const auto& p : peers_) {
-            if (p.host == host && p.port == port) return;
+            if (p.host == host && p.port == port) return false;
         }
         RemotePeerState st;
         st.peer_id = hint_id.empty() ? (host + ":" + std::to_string(port)) : hint_id;
         st.host = host;
         st.port = port;
         peers_.push_back(std::move(st));
+        return true;
     }
 
-    // Refresh MINERVA compact directory Posts + Proof 512-bit Bloom summaries from peers
+    // Refresh MINERVA compact directory Posts + Proof Bloom + Gossip Peer Auto-Discovery
     size_t sync_manifests() {
         std::vector<RemotePeerState> copy;
         {
@@ -69,6 +76,8 @@ public:
         }
 
         size_t alive = 0;
+        std::vector<std::tuple<std::string, uint16_t, std::string>> discovered;
+
         for (auto& p : copy) {
             auto t0 = std::chrono::steady_clock::now();
             std::string resp;
@@ -94,6 +103,17 @@ public:
                             };
                         }
                     }
+
+                    // Gossip Peer Exchange: learn peers known to this neighbor
+                    for (const auto& gp : j.get("known_peers").as_array()) {
+                        std::string gh = gp.get("host").as_string("");
+                        uint16_t gport = static_cast<uint16_t>(gp.get("port").as_int(0));
+                        std::string gid = gp.get("peer_id").as_string("");
+                        if (!gh.empty() && gport > 0 && gid != self_id_) {
+                            discovered.emplace_back(gh, gport, gid);
+                        }
+                    }
+
                     auto t1 = std::chrono::steady_clock::now();
                     p.last_rtt_us = static_cast<uint64_t>(
                         std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count());
@@ -106,12 +126,25 @@ public:
             }
         }
 
-        std::lock_guard<std::mutex> lk(mu_);
-        peers_ = std::move(copy);
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            peers_ = std::move(copy);
+        }
+
+        bool any_new = false;
+        for (const auto& [gh, gport, gid] : discovered) {
+            if (add_peer(gh, gport, gid)) any_new = true;
+        }
+        // Perform one bounded follow-up sync if gossip discovered new neighbors
+        if (any_new && !in_gossip_followup_) {
+            in_gossip_followup_ = true;
+            alive = sync_manifests();
+            in_gossip_followup_ = false;
+        }
         return alive;
     }
 
-    // Build local node's MINERVA manifest JSON
+    // Build local node's MINERVA manifest JSON (+ gossip peer list & integrity signature)
     json::Value build_local_manifest(const BmpIndex& index) const {
         json::Value out = json::Object{};
         out["peer_id"] = self_id_;
@@ -120,8 +153,13 @@ public:
         out["vocab_size"] = static_cast<int64_t>(index.vocab_size());
 
         BloomSummary b = index.peer_summary_bloom();
-        out["bloom_hex"] = b.to_hex();
+        std::string bhex = b.to_hex();
+        out["bloom_hex"] = bhex;
         out["bloom_count"] = static_cast<int64_t>(b.inserted_count);
+
+        // Integrity checksum over peer_id + doc_count + bloom_hex
+        uint64_t sig = BloomSummary::hash_pair(self_id_ + ":" + std::to_string(index.doc_count()) + ":" + bhex).first;
+        out["manifest_sig"] = std::to_string(sig);
 
         json::Object posts_obj;
         auto posts = index.term_directory_posts();
@@ -132,6 +170,19 @@ public:
             };
         }
         out["posts"] = std::move(posts_obj);
+
+        json::Array known;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            for (const auto& p : peers_) {
+                json::Value kp = json::Object{};
+                kp["peer_id"] = p.peer_id;
+                kp["host"] = p.host;
+                kp["port"] = static_cast<int64_t>(p.port);
+                known.push_back(std::move(kp));
+            }
+        }
+        out["known_peers"] = std::move(known);
         return out;
     }
 
@@ -293,6 +344,7 @@ public:
                             hit.final_score = static_cast<float>(hv.get("final_score").as_double(0.0));
                             hit.bmp_lexical_score = static_cast<float>(hv.get("bmp_lexical_score").as_double(0.0));
                             hit.qama_semantic_score = static_cast<float>(hv.get("qama_semantic_score").as_double(0.0));
+                            hit.pagerank = static_cast<float>(hv.get("pagerank").as_double(1.0));
                             hit.bloom_precision = static_cast<float>(hv.get("bloom_precision").as_double(1.0));
                             hit.dga_spam_score = static_cast<float>(hv.get("dga_spam_score").as_double(0.0));
                             merged.push_back(std::move(hit));
@@ -301,6 +353,25 @@ public:
                     }
                 }
             }
+
+            // Recompute facets across merged local + P2P hits
+            std::unordered_map<std::string, uint32_t> hc, fc, lc;
+            for (const auto& mh : merged) {
+                ++hc[mh.host];
+                ++fc[mh.filetype];
+                ++lc[mh.lang];
+            }
+            auto to_facets = [](const std::unordered_map<std::string, uint32_t>& mp) {
+                std::vector<FacetCount> v;
+                for (const auto& [k, c] : mp) v.push_back({k, c});
+                std::sort(v.begin(), v.end(), [](const FacetCount& a, const FacetCount& b) {
+                    return (a.count != b.count) ? (a.count > b.count) : (a.key < b.key);
+                });
+                return v;
+            };
+            diag.facets.hosts = to_facets(hc);
+            diag.facets.filetypes = to_facets(fc);
+            diag.facets.langs = to_facets(lc);
 
             std::sort(merged.begin(), merged.end(), [](const SearchHit& a, const SearchHit& b) {
                 return a.final_score > b.final_score;
@@ -314,6 +385,60 @@ public:
         auto t_end = std::chrono::steady_clock::now();
         diag.total_latency_us = std::chrono::duration<double, std::micro>(t_end - t_start).count();
         if (diag_out) *diag_out = diag;
+        return merged;
+    }
+
+    // Federated Image Search across local node + online P2P neighbors
+    std::vector<ImageHit> federated_image_search(const BmpIndex& local_index,
+                                                 std::string_view raw_query,
+                                                 bool use_p2p = true,
+                                                 size_t top_k = 24) {
+        auto merged = local_index.search_images(raw_query, top_k);
+        for (auto& ih : merged) ih.origin_peer = self_id_ + " (local)";
+
+        std::vector<RemotePeerState> snap;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            if (intranet_only_ || !use_p2p) return merged;
+            snap = peers_;
+        }
+
+        std::unordered_set<std::string> seen;
+        for (const auto& ih : merged) seen.insert(ih.image_url);
+
+        json::Value req = json::Object{};
+        req["q"] = std::string(raw_query);
+        req["top_k"] = static_cast<int64_t>(top_k);
+        std::string payload = json::dumps(req);
+
+        for (const auto& peer : snap) {
+            if (!peer.online) continue;
+            std::string resp;
+            if (http_request(peer.host, peer.port, "POST", "/p2p/images", payload, resp)) {
+                try {
+                    auto rj = json::parse(resp);
+                    for (const auto& iv : rj.get("images").as_array()) {
+                        std::string iurl = iv.get("image_url").as_string();
+                        if (iurl.empty() || seen.count(iurl)) continue;
+                        seen.insert(iurl);
+
+                        ImageHit ih;
+                        ih.image_url = std::move(iurl);
+                        ih.alt = iv.get("alt").as_string();
+                        ih.page_url = iv.get("page_url").as_string();
+                        ih.page_title = iv.get("page_title").as_string();
+                        ih.host = iv.get("host").as_string();
+                        ih.origin_peer = peer.peer_id;
+                        ih.score = static_cast<float>(iv.get("score").as_double(1.0));
+                        merged.push_back(std::move(ih));
+                    }
+                } catch (...) {}
+            }
+        }
+        std::sort(merged.begin(), merged.end(), [](const ImageHit& a, const ImageHit& b) {
+            return a.score > b.score;
+        });
+        if (merged.size() > top_k) merged.resize(top_k);
         return merged;
     }
 
@@ -331,7 +456,9 @@ private:
     mutable std::mutex mu_;
     std::string self_id_;
     std::string specialization_;
+    uint16_t self_port_ = 0;
     bool intranet_only_ = false;
+    bool in_gossip_followup_ = false;
     std::vector<RemotePeerState> peers_;
     uint64_t total_p2p_bytes_sent_ = 0;
     uint64_t total_p2p_bytes_naive_ = 0;
