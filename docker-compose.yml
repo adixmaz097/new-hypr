@@ -1,0 +1,55 @@
+services:
+  mouse-gamma:
+    build: .
+    container_name: mouse-gamma
+    command: ["--single", "--peer-id", "mouse-gamma", "--port", "8080", "--data-dir", "/data"]
+    volumes:
+      - mouse_gamma_data:/data
+    mem_limit: 128m
+    restart: unless-stopped
+
+  mouse-beta:
+    build: .
+    container_name: mouse-beta
+    depends_on:
+      - mouse-gamma
+    command:
+      [
+        "--single",
+        "--peer-id", "mouse-beta",
+        "--port", "8080",
+        "--data-dir", "/data",
+        "--peer", "mouse-gamma:8080"
+      ]
+    volumes:
+      - mouse_beta_data:/data
+    mem_limit: 128m
+    restart: unless-stopped
+
+  mouse-alpha:
+    build: .
+    container_name: mouse-alpha
+    depends_on:
+      - mouse-beta
+    # Connects only to mouse-beta — Gossip automatically discovers mouse-gamma!
+    command:
+      [
+        "--single",
+        "--peer-id", "mouse-alpha",
+        "--port", "8080",
+        "--proxy-port", "8088",
+        "--data-dir", "/data",
+        "--peer", "mouse-beta:8080"
+      ]
+    ports:
+      - "8080:8080"
+      - "8088:8088"
+    volumes:
+      - mouse_alpha_data:/data
+    mem_limit: 128m
+    restart: unless-stopped
+
+volumes:
+  mouse_alpha_data:
+  mouse_beta_data:
+  mouse_gamma_data:

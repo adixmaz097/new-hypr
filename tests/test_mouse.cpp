@@ -432,10 +432,226 @@ void test_gossip_autodiscovery_and_opensearch() {
     pass("Gossip P2P Auto-Discovery (A -> B -> discovers C) & W3C OpenSearch XML");
 }
 
+void test_compressed_flatedecode_pdf_and_docx_xlsx() {
+    // 1. Real zlib level-9 Dynamic Huffman (BTYPE=2) + LZ77 compressed /FlateDecode PDF stream
+    constexpr uint8_t dyn_zlib[] = {
+        0x78, 0xda, 0xed, 0xcc, 0x41, 0x0e, 0x82, 0x30, 0x14, 0x45, 0xd1, 0xad, 0x5c, 0x27, 0x46, 0x43,
+        0xa2, 0x80, 0x3b, 0x80, 0xda, 0x99, 0xd1, 0x41, 0x07, 0x4e, 0x1b, 0x7c, 0x42, 0x0d, 0xf9, 0x24,
+        0x50, 0x59, 0x3f, 0x0b, 0xd1, 0xb3, 0x80, 0xd3, 0x04, 0xce, 0xbe, 0xa2, 0xaa, 0x09, 0x6f, 0x0e,
+        0xb7, 0xe9, 0xbb, 0x88, 0xb5, 0x3c, 0x5d, 0x68, 0x8b, 0xa2, 0x2e, 0xb1, 0x98, 0xd3, 0x2a, 0xfc,
+        0x18, 0xb3, 0x9c, 0xba, 0xe9, 0x25, 0x1e, 0xce, 0xb3, 0xc7, 0xdd, 0xdb, 0x27, 0xc9, 0xf2, 0x1c,
+        0x4d, 0x99, 0x45, 0x71, 0xee, 0x06, 0x64, 0x7d, 0x32, 0xed, 0xf8, 0x37, 0x3f, 0xd6, 0x1c, 0x09,
+        0x1f, 0xae, 0x61, 0x03, 0x7f, 0x7f, 0xba, 0xd2
+    };
+    std::string flate_pdf =
+        "%PDF-1.7\n"
+        "1 0 obj << /Title <FEFF0045006E007400650072007000720069007300650020005000440046> >> endobj\n"
+        "2 0 obj << /Filter /FlateDecode /Length 104 >>\nstream\n";
+    flate_pdf.append(reinterpret_cast<const char*>(dyn_zlib), sizeof(dyn_zlib));
+    flate_pdf.append("\nendstream\nendobj\n%%EOF\n");
+
+    auto [pdf_title, pdf_body] = FileIndexer::extract_pdf_bytes(flate_pdf, "fallback.pdf");
+    CHECK(pdf_title == "Enterprise PDF", "UTF-16BE <FEFF...> PDF /Title decoded cleanly");
+    CHECK(pdf_body.find("FlateDecode PDF & DOCX intranet search engine") != std::string::npos,
+          "Pure C++20 RFC 1951 Dynamic Huffman + LZ77 /FlateDecode PDF extracted");
+
+    // 2. Real PKZIP-compressed .docx (Word) & .xlsx (Excel) archives indexed from local folder
+    std::string docx_bytes = DeflateZip::build_zip_archive({
+        {"docProps/core.xml",
+         "<?xml version=\"1.0\"?><cp:coreProperties><dc:title>Intranet Architecture Spec</dc:title></cp:coreProperties>"},
+        {"word/document.xml",
+         "<w:document><w:body><w:p><w:r><w:t>Zero-dependency C++20 DOCX parser extracts Word paragraphs &amp; tables.</w:t></w:r></w:p></w:body></w:document>"}
+    });
+    std::string xlsx_bytes = DeflateZip::build_zip_archive({
+        {"docProps/core.xml", "<cp:coreProperties><dc:title>Q4 Server Inventory</dc:title></cp:coreProperties>"},
+        {"xl/sharedStrings.xml", "<sst><si><t>RaspberryPi Cluster Node Alpha</t></si></sst>"}
+    });
+
+    std::string tmp_dir = "/tmp/mouse_office_test";
+    std::filesystem::remove_all(tmp_dir);
+    std::filesystem::create_directories(tmp_dir);
+    {
+        std::ofstream f1(tmp_dir + "/spec.docx", std::ios::binary);
+        f1.write(docx_bytes.data(), static_cast<std::streamsize>(docx_bytes.size()));
+        std::ofstream f2(tmp_dir + "/inventory.xlsx", std::ios::binary);
+        f2.write(xlsx_bytes.data(), static_cast<std::streamsize>(xlsx_bytes.size()));
+        std::ofstream f3(tmp_dir + "/compressed.pdf", std::ios::binary);
+        f3.write(flate_pdf.data(), static_cast<std::streamsize>(flate_pdf.size()));
+    }
+
+    BmpIndex idx;
+    idx.upsert_batch(FileIndexer::crawl_local_directory(tmp_dir, 20));
+    CHECK(idx.doc_count() == 3, "Indexed compressed .pdf, .docx, and .xlsx from directory");
+
+    auto docx_hits = idx.search(TextProcessor::parse_query("Word paragraphs filetype:docx"));
+    CHECK(docx_hits.size() == 1 && docx_hits[0].title == "Intranet Architecture Spec",
+          "Search retrieves .docx Word document by content & filetype:docx");
+
+    auto xlsx_hits = idx.search(TextProcessor::parse_query("RaspberryPi filetype:xlsx"));
+    CHECK(xlsx_hits.size() == 1 && xlsx_hits[0].title == "Q4 Server Inventory",
+          "Search retrieves .xlsx Excel workbook by sharedStrings & filetype:xlsx");
+
+    std::filesystem::remove_all(tmp_dir);
+    pass("Compressed /FlateDecode PDF (Dynamic Huffman + UTF-16BE) & Native DOCX/XLSX ZIP parsers");
+}
+
+void test_live_ftp_intranet_crawler() {
+    net::ensure_init();
+    const uint16_t ctrl_port = 19421;
+    const uint16_t data_port = 19422;
+
+    std::string docx_payload = DeflateZip::build_zip_archive({
+        {"docProps/core.xml", "<cp:coreProperties><dc:title>FTP Engineering Handbook</dc:title></cp:coreProperties>"},
+        {"word/document.xml", "<w:document><w:body><w:p><w:r><w:t>Passive FTP intranet crawler indexes DOCX over sockets.</w:t></w:r></w:p></w:body></w:document>"}
+    });
+    std::string flate_stream = DeflateZip::compress_zlib("BT /F1 12 Tf (FTP Compressed PDF Specification Document) Tj ET");
+    std::string pdf_payload =
+        "%PDF-1.5\n1 0 obj << /Title (FTP Spec PDF) >> endobj\n"
+        "2 0 obj << /Filter /FlateDecode /Length " + std::to_string(flate_stream.size()) + " >>\nstream\n" +
+        flate_stream + "\nendstream\nendobj\n%%EOF\n";
+
+    auto make_listener = [](uint16_t port) -> net::SocketHandle {
+        net::SocketHandle s = ::socket(AF_INET, SOCK_STREAM, 0);
+        net::set_reuseaddr(s);
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(port);
+        ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+        if (::bind(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || ::listen(s, 4) != 0) {
+            net::close_socket(s);
+            return net::INVALID_SOCK;
+        }
+        return s;
+    };
+
+    net::SocketHandle ctrl_srv = make_listener(ctrl_port);
+    net::SocketHandle data_srv = make_listener(data_port);
+    CHECK(ctrl_srv != net::INVALID_SOCK && data_srv != net::INVALID_SOCK, "Bound loopback FTP test listeners");
+
+    std::thread ftp_server([&]() {
+        net::SocketHandle cs = ::accept(ctrl_srv, nullptr, nullptr);
+        if (cs == net::INVALID_SOCK) return;
+        net::set_timeouts(cs, 5);
+
+        auto reply = [&](const std::string& line) {
+            std::string w = line + "\r\n";
+            (void)::send(cs, w.data(), static_cast<int>(w.size()), net::SEND_FLAGS);
+        };
+        reply("220 Mouse Loopback FTP Ready");
+
+        std::string rbuf;
+        auto next_cmd = [&]() -> std::string {
+            while (rbuf.find('\n') == std::string::npos) {
+                char b[512];
+                int n = ::recv(cs, b, sizeof(b), 0);
+                if (n <= 0) return "";
+                rbuf.append(b, static_cast<size_t>(n));
+            }
+            size_t nl = rbuf.find('\n');
+            std::string line = rbuf.substr(0, nl);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            rbuf.erase(0, nl + 1);
+            return line;
+        };
+
+        while (true) {
+            std::string cmd = next_cmd();
+            if (cmd.empty() || cmd.rfind("QUIT", 0) == 0) {
+                reply("221 Bye");
+                break;
+            } else if (cmd.rfind("USER", 0) == 0) {
+                reply("331 User OK, need password");
+            } else if (cmd.rfind("PASS", 0) == 0) {
+                reply("230 Login successful");
+            } else if (cmd.rfind("TYPE", 0) == 0) {
+                reply("200 Binary mode set");
+            } else if (cmd.rfind("EPSV", 0) == 0) {
+                reply("229 Entering Extended Passive Mode (|||" + std::to_string(data_port) + "|)");
+            } else if (cmd.rfind("LIST", 0) == 0) {
+                net::SocketHandle ds = ::accept(data_srv, nullptr, nullptr);
+                reply("150 Opening ASCII directory listing");
+                std::string list_txt =
+                    "-rw-r--r-- 1 ftp ftp 1024 Jan 01 12:00 handbook.docx\r\n"
+                    "-rw-r--r-- 1 ftp ftp 2048 Jan 01 12:01 spec.pdf\r\n";
+                (void)::send(ds, list_txt.data(), static_cast<int>(list_txt.size()), net::SEND_FLAGS);
+                net::close_socket(ds);
+                reply("226 Directory send OK");
+            } else if (cmd.rfind("RETR ", 0) == 0) {
+                net::SocketHandle ds = ::accept(data_srv, nullptr, nullptr);
+                reply("150 Opening BINARY data connection");
+                const std::string& body = (cmd.find("handbook.docx") != std::string::npos) ? docx_payload : pdf_payload;
+                (void)::send(ds, body.data(), static_cast<int>(body.size()), net::SEND_FLAGS);
+                net::close_socket(ds);
+                reply("226 Transfer complete");
+            } else {
+                reply("502 Not implemented");
+            }
+        }
+        net::close_socket(cs);
+    });
+
+    std::string err;
+    auto docs = IntranetCrawlers::crawl_ftp("ftp://intranet:secret@127.0.0.1:19421/", 10, err);
+    ftp_server.join();
+    net::close_socket(ctrl_srv);
+    net::close_socket(data_srv);
+
+    CHECK(docs.size() == 2, "FTP intranet crawler downloaded & parsed both .docx and compressed .pdf");
+    CHECK(docs[0].title == "FTP Engineering Handbook" && docs[1].title == "FTP Spec PDF",
+          "FTP crawler preserved titles & decompressed binary files in-memory");
+    pass("Live Passive-Mode FTP Intranet Crawler (RFC 959/2428 EPSV + binary DOCX/PDF)");
+}
+
+void test_smb_unc_and_smb2_wire_negotiation() {
+    IntranetCrawlers::SmbEndpoint ep1, ep2;
+    CHECK(IntranetCrawlers::parse_smb_target("smb://alice:pw@fileserver:19445/engineering/specs", ep1) &&
+          ep1.host == "fileserver" && ep1.share == "engineering" && ep1.subpath == "specs" && ep1.port == 19445,
+          "Parsed smb:// URL with credentials, port, share & subpath");
+    CHECK(IntranetCrawlers::parse_smb_target("\\\\corp-nas\\manuals\\2026", ep2) &&
+          ep2.host == "corp-nas" && ep2.share == "manuals" && ep2.subpath == "2026",
+          "Parsed Windows UNC \\\\server\\share\\subpath syntax");
+
+    // Spin up a minimal loopback SMB2_NEGOTIATE responder (`\xFESMB`, Dialect 0x0311 = SMB 3.1.1)
+    net::SocketHandle srv = ::socket(AF_INET, SOCK_STREAM, 0);
+    net::set_reuseaddr(srv);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(19445);
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    CHECK(::bind(srv, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0 && ::listen(srv, 2) == 0,
+          "Bound loopback SMB2 responder");
+
+    std::thread smb_srv([&]() {
+        net::SocketHandle cs = ::accept(srv, nullptr, nullptr);
+        if (cs == net::INVALID_SOCK) return;
+        net::set_timeouts(cs, 3);
+        uint8_t req[256]{};
+        int n = ::recv(cs, reinterpret_cast<char*>(req), sizeof(req), 0);
+        if (n >= 74 && req[4] == 0xFE && req[5] == 'S' && req[6] == 'M' && req[7] == 'B') {
+            std::array<uint8_t, 132> resp{};
+            resp[3] = 128;
+            resp[4] = 0xFE; resp[5] = 'S'; resp[6] = 'M'; resp[7] = 'B';
+            resp[8] = 64; // SMB2 header size
+            resp[68] = 65; // NEGOTIATE response struct size
+            resp[72] = 0x11; resp[73] = 0x03; // Negotiated Dialect = 0x0311 (SMB 3.1.1)
+            (void)::send(cs, reinterpret_cast<const char*>(resp.data()), static_cast<int>(resp.size()), net::SEND_FLAGS);
+        }
+        net::close_socket(cs);
+    });
+
+    uint16_t dialect = 0;
+    bool ok = IntranetCrawlers::probe_smb2_dialect("127.0.0.1", 19445, dialect);
+    smb_srv.join();
+    net::close_socket(srv);
+
+    CHECK(ok && dialect == 0x0311, "Native TCP SMB2_NEGOTIATE handshake negotiated SMB 3.1.1 (0x0311)");
+    pass("SMB / Windows UNC Intranet Share parser & native TCP SMB2 wire handshake");
+}
+
 } // namespace
 
 int main() {
-    std::cout << "Running Mouse v0.2 C++20 Search Engine Test Suite...\n";
+    std::cout << "Running Mouse v0.3 C++20 Search Engine Test Suite...\n";
     test_tokenizer_and_query_syntax();
     test_proof_bloom_summary();
     test_mrl_qama_2bit_embeddings();
@@ -447,7 +663,10 @@ int main() {
     test_pdf_local_folder_and_wiki_oaipmh();
     test_simhash_pagerank_spellcheck_facets_and_images();
     test_gossip_autodiscovery_and_opensearch();
-    std::cout << "All " << g_passed << "/11 test suites PASSED! (Process RSS: "
+    test_compressed_flatedecode_pdf_and_docx_xlsx();
+    test_live_ftp_intranet_crawler();
+    test_smb_unc_and_smb2_wire_negotiation();
+    std::cout << "All " << g_passed << "/14 test suites PASSED! (Process RSS: "
               << MouseNode::read_process_rss_mb() << " MB)\n";
     return 0;
 }

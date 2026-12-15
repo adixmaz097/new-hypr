@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--query" && i + 1 < argc) {
             cli_query = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
-            std::cout << "Mouse Search Engine v0.2 (C++20) — Lightweight P2P & Intranet Search\n"
+            std::cout << "Mouse Search Engine v0.3 (C++20) — Lightweight P2P & Intranet Search\n"
                       << "Usage: mouse [options]\n"
                       << "  --port <num>          HTTP/P2P port (default: 8080)\n"
                       << "  --proxy-port <num>    Enable HTTP Proxy auto-indexer on port\n"
@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
         mouse::SearchDiagnostics diag;
         auto hits = node.index().search(spec, &diag);
 
-        std::cout << "[Mouse v0.2 C++20] Query: \"" << cli_query << "\" | "
+        std::cout << "[Mouse v0.3 C++20] Query: \"" << cli_query << "\" | "
                   << hits.size() << " hits in " << diag.total_latency_us << " us "
                   << "| BMP blocks: " << diag.evaluated_blocks << "/" << diag.total_blocks
                   << " | RAM: " << mouse::MouseNode::read_process_rss_mb() << " MB\n";
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
     main_node.p2p().sync_manifests();
 
     std::cout << "================================================================\n"
-              << "  Mouse Search Engine v0.2 (C++20) — LIVE\n"
+              << "  Mouse Search Engine v0.3 (C++20) — LIVE\n"
               << "  Gateway UI & API : http://" << bind_ip << ":" << port << "\n"
               << "  OpenSearch XML   : http://localhost:" << port << "/opensearch.xml\n"
               << "  Local Peer ID    : " << peer_id << " (" << main_node.index().doc_count()

@@ -4,6 +4,7 @@
 #include "mouse/crawler.hpp"
 #include "mouse/file_indexer.hpp"
 #include "mouse/http_server.hpp"
+#include "mouse/intranet_crawlers.hpp"
 #include "mouse/json.hpp"
 #include "mouse/p2p.hpp"
 #include "mouse/types.hpp"
@@ -131,15 +132,25 @@ public:
                     continue;
                 }
 
-                auto parsed = WebExtractor::parse_html(html, cand.url);
+                WebExtractor::ParsedPage parsed;
                 Document d;
-                d.url = cand.url;
-                d.title = parsed.title;
-                d.body = parsed.clean_text;
-                d.images = parsed.images;
-                for (const auto& [lu, _] : parsed.outlinks) d.outlinks.push_back(lu);
-                d.importance = 1.4f;
-                d.change_rate = 0.3f;
+                std::string uext = FileIndexer::extension_of(cand.url);
+                if (uext == "pdf" || uext == "docx" || uext == "xlsx" || uext == "pptx" || uext == "odt" || uext == "epub") {
+                    if (!FileIndexer::parse_file_bytes(html, uext, cand.url, cand.url,
+                                                       TextProcessor::extract_host(cand.url), d)) {
+                        append_spider_log("[PARSE SKIP] " + cand.url);
+                        continue;
+                    }
+                } else {
+                    parsed = WebExtractor::parse_html(html, cand.url);
+                    d.url = cand.url;
+                    d.title = parsed.title;
+                    d.body = parsed.clean_text;
+                    d.images = parsed.images;
+                    for (const auto& [lu, _] : parsed.outlinks) d.outlinks.push_back(lu);
+                    d.importance = 1.4f;
+                    d.change_rate = 0.3f;
+                }
 
                 bool dup = false;
                 DocId id = index_.upsert_document(d, true, &dup);
@@ -520,7 +531,7 @@ private:
         // 5. Engine Stats, RAM Footprint, PageRank, Proxy, Spider & DGA 16-Gate Histogram
         if (req.method == "GET" && req.path == "/api/stats") {
             json::Value out = json::Object{};
-            out["engine"] = "Mouse Search Engine v0.2 (C++20)";
+            out["engine"] = "Mouse Search Engine v0.3 (C++20)";
             out["peer_id"] = peer_id_;
             out["specialization"] = p2p_.specialization();
             out["intranet_only"] = p2p_.is_intranet_only();
@@ -781,7 +792,47 @@ private:
                 auto docs = FileIndexer::crawl_local_directory(dir_path, max_f);
                 if (docs.empty()) {
                     resp.status = 400;
-                    resp.body = "{\"ok\":false,\"error\":\"No supported text/code/PDF files found in path\"}";
+                    resp.body = "{\"ok\":false,\"error\":\"No supported text/code/PDF/DOCX/Office files found in path\"}";
+                    return resp;
+                }
+                size_t added = index_.upsert_batch(docs);
+                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
+                index_.save_snapshot(snapshot_path());
+                out["ok"] = true;
+                out["imported_count"] = static_cast<int64_t>(added);
+                resp.body = json::dumps(out);
+                return resp;
+            }
+
+            if (mode == "ftp") {
+                std::string ftp_url = j.get("url").as_string("");
+                if (ftp_url.empty()) ftp_url = j.get("path").as_string("");
+                size_t max_f = static_cast<size_t>(std::clamp<int64_t>(j.get("max_files").as_int(100), 1, 1000));
+                std::string err;
+                auto docs = IntranetCrawlers::crawl_ftp(ftp_url, max_f, err);
+                if (docs.empty()) {
+                    resp.status = 400;
+                    resp.body = json::dumps(json::Object{{"ok", false}, {"error", err}});
+                    return resp;
+                }
+                size_t added = index_.upsert_batch(docs);
+                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
+                index_.save_snapshot(snapshot_path());
+                out["ok"] = true;
+                out["imported_count"] = static_cast<int64_t>(added);
+                resp.body = json::dumps(out);
+                return resp;
+            }
+
+            if (mode == "smb") {
+                std::string smb_url = j.get("url").as_string("");
+                if (smb_url.empty()) smb_url = j.get("path").as_string("");
+                size_t max_f = static_cast<size_t>(std::clamp<int64_t>(j.get("max_files").as_int(100), 1, 1000));
+                std::string err;
+                auto docs = IntranetCrawlers::crawl_smb(smb_url, max_f, err);
+                if (docs.empty()) {
+                    resp.status = 400;
+                    resp.body = json::dumps(json::Object{{"ok", false}, {"error", err}});
                     return resp;
                 }
                 size_t added = index_.upsert_batch(docs);
@@ -874,15 +925,25 @@ private:
                     resp.body = json::dumps(json::Object{{"ok", false}, {"error", err}});
                     return resp;
                 }
-                auto parsed = WebExtractor::parse_html(html, url);
+                WebExtractor::ParsedPage parsed;
                 Document d;
-                d.url = url;
-                d.title = parsed.title;
-                d.body = parsed.clean_text;
-                d.images = parsed.images;
-                for (const auto& [lu, _] : parsed.outlinks) d.outlinks.push_back(lu);
-                d.importance = 1.5f;
-                d.change_rate = 0.3f;
+                std::string uext = FileIndexer::extension_of(url);
+                if (uext == "pdf" || uext == "docx" || uext == "xlsx" || uext == "pptx" || uext == "odt" || uext == "epub") {
+                    if (!FileIndexer::parse_file_bytes(html, uext, url, url, TextProcessor::extract_host(url), d)) {
+                        resp.status = 400;
+                        resp.body = "{\"ok\":false,\"error\":\"Could not extract text from remote PDF/Office file\"}";
+                        return resp;
+                    }
+                } else {
+                    parsed = WebExtractor::parse_html(html, url);
+                    d.url = url;
+                    d.title = parsed.title;
+                    d.body = parsed.clean_text;
+                    d.images = parsed.images;
+                    for (const auto& [lu, _] : parsed.outlinks) d.outlinks.push_back(lu);
+                    d.importance = 1.5f;
+                    d.change_rate = 0.3f;
+                }
 
                 bool dup = false;
                 DocId id = index_.upsert_document(d, true, &dup);

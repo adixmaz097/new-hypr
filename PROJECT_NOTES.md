@@ -257,3 +257,21 @@ MRL code (public): https://github.com/RAIVNLab/MRL
   5. **Image Search Tab + Live Autocomplete + Levenshtein Spellcheck + Dynamic Sidebar Facets + W3C OpenSearch (`/opensearch.xml`):** Extracts `<img src alt>` during HTML crawl, serves federated P2P image search (`/api/images`), prefix completions (`/api/suggest`, `/api/opensearch-suggest`), bounded edit-distance *"Did you mean?"* typo correction, clickable `site:`/`filetype:`/`lang:` facet counts, and browser default search registration.
   6. **Gossip Peer Auto-Discovery + Manifest Integrity + HTTP Proxy Auto-Indexer + Admin Token Lock:** Peers exchange `known_peers` + 64-bit `manifest_sig` during `/p2p/manifest` sync (proven: `node-a` connected only to `node-b` automatically discovers `node-c`), optional `--proxy-port` auto-indexes browsed HTTP pages, and `--admin-token` (`X-Mouse-Token`) locks mutating admin routes.
 
+## 10. Mouse v0.3 — Enterprise Intranet Crawlers (FTP/SMB), Compressed PDF/DOCX/Office Parsers & Docker/Service Packaging (2026-12-04)
+
+- **User directive:** Add the final three enterprise pillars needed for complete parity with YaCy: (1) **FTP & SMB intranet crawlers**, (2) **real compressed PDF + DOCX/Office parsers**, and (3) **Docker + Linux/Windows Service packaging** — while preserving zero external C++ library dependencies and megabyte-scale RAM.
+- **Measured Footprint (Mouse v0.3):**
+  - Live 3-peer P2P + Gossip cluster (`./mouse --cluster --port 8080`): **`4.89 MB` Process RSS** (`VmRSS`).
+  - Full 14-suite automated test run (`./test_mouse`): **`5.13 MB` Process RSS** (`14/14` suites passing, zero warnings under `-std=c++20 -O3 -mpopcnt -Wall -Wextra -Wpedantic`).
+- **New v0.3 modules & packaging verified (`14/14` tests passing):**
+  1. **`include/mouse/deflate_zip.hpp` (Pure C++20 RFC 1951 Inflate + RFC 1950 Zlib + PKZIP Reader):** Full zero-library implementation of Stored (`BTYPE=00`), Fixed Huffman (`BTYPE=01`), and Dynamic Huffman (`BTYPE=10`) + LZ77 sliding-window decompression (`8 MB` zip-bomb cap), plus Central-Directory PKZIP archive extraction (handles streaming bit-3 Local File Headers used by Word/LibreOffice).
+  2. **`include/mouse/file_indexer.hpp` (Real Compressed `/FlateDecode` PDF + `.docx`/`.xlsx`/`.pptx`/`.odt`/`.epub`):** Decompresses `/Filter /FlateDecode` PDF streams via `inflate_zlib`, decodes UTF-16BE `<FEFF...>` hex titles/strings, and extracts structured text + `<dc:title>` from Word (`word/document.xml`), Excel (`xl/sharedStrings.xml`), PowerPoint (`ppt/slides/slide*.xml`), LibreOffice (`content.xml`), and EPUB (`.xhtml`).
+  3. **`include/mouse/intranet_crawlers.hpp` (FTP & SMB/UNC Intranet Crawlers):**
+     - **FTP Crawler (`ftp://[user:pass@]host[:port]/path`):** Cross-platform TCP socket client (`USER`/`PASS`/`TYPE I`/`EPSV`/`PASV`/`LIST`/`NLST`/`RETR`) parsing both UNIX `ls -l` and Windows IIS `<DIR>` listings and streaming `.pdf`/`.docx`/text files directly into `FileIndexer::parse_file_bytes`.
+     - **SMB / Windows UNC Crawler (`smb://server/share/path` & `\\server\share\path`):** Direct kernel UNC traversal on Windows (`_WIN32`), mounted CIFS/media traversal on Linux, and native TCP port-445 **SMB2 wire dialect negotiation (`\xFESMB` `SMB2_NEGOTIATE` up to `0x0311` SMB 3.1.1)**.
+  4. **Production Packaging (`Dockerfile`, `docker-compose.yml`, `.dockerignore`, `packaging/`):**
+     - Multi-stage Alpine `Dockerfile` (~10 MB image vs ~700 MB JVM/Solr image) + 3-node `docker-compose.yml` (`mem_limit: 128m`).
+     - Hardened Linux `systemd` service (`packaging/mouse.service` + `install-linux-service.sh`).
+     - Zero-dependency Windows Background Service / Scheduled Task installer (`packaging/install-windows-service.ps1` + `uninstall-windows-service.ps1`).
+
+

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mouse v0.2 — Lightweight C++20 P2P &amp; Intranet Search Engine</title>
+  <title>Mouse v0.3 — Lightweight C++20 P2P &amp; Intranet Search Engine</title>
   <link rel="search" type="application/opensearchdescription+xml" title="Mouse Search" href="/opensearch.xml" />
   <style>
     :root {
@@ -225,8 +225,8 @@
       <div class="brand">
         <div class="logo">M</div>
         <div>
-          <h1>Mouse Search Engine <span style="font-size:12px;color:var(--accent);font-weight:600;">v0.2 C++20</span></h1>
-          <p>BMP + QAMA 2-Bit MRL + PageRank + Autonomous Spider + PDF/Folder + Gossip P2P + DGA Gates</p>
+          <h1>Mouse Search Engine <span style="font-size:12px;color:var(--accent);font-weight:600;">v0.3 C++20</span></h1>
+          <p>BMP + QAMA 2-Bit MRL + PageRank + FTP/SMB Intranet + Compressed PDF/DOCX + Gossip P2P + DGA Gates</p>
         </div>
       </div>
       <div class="pills">
@@ -377,12 +377,14 @@
         </div>
 
         <div class="card">
-          <h3>Universal Connectors: Local Folder / PDF / Web / Wiki / OAI-PMH</h3>
-          <p class="sub">Index Windows/Linux local directories (including native <code>.pdf</code> text extraction!), live URLs, Sitemaps, MediaWiki XML, OAI-PMH, or RSS.</p>
+          <h3>Universal Connectors: Folder / PDF &amp; DOCX / FTP / SMB / Wiki / OAI</h3>
+          <p class="sub">Index local folders (including compressed <code>.pdf</code>, <code>.docx</code>, <code>.xlsx</code>, <code>.pptx</code>, <code>.odt</code>, <code>.epub</code>), <code>ftp://</code> servers, <code>smb://</code> / Windows UNC shares, Sitemaps, MediaWiki &amp; OAI-PMH.</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             <select id="idx-mode" onchange="onIdxModeChange()">
-              <option value="local_dir">Local Folder Recursive Indexer (.pdf, .md, .cpp, .html, .txt)</option>
-              <option value="crawl_url">Crawl Live Web URL (HTTP/HTTPS + robots.txt)</option>
+              <option value="local_dir">Local Folder Indexer (.pdf, .docx, .xlsx, .pptx, .odt, .md, .cpp, .html)</option>
+              <option value="ftp">FTP Intranet Server Crawler (ftp://[user:pass@]host[:port]/path)</option>
+              <option value="smb">SMB / Windows UNC Network Share (smb://server/share or \\server\share)</option>
+              <option value="crawl_url">Crawl Live Web / PDF / DOCX URL (HTTP/HTTPS + robots.txt)</option>
               <option value="sitemap">Import sitemap.xml into TRES Frontier</option>
               <option value="rss">Import RSS 2.0 / Atom XML Feed</option>
               <option value="mediawiki">Import MediaWiki XML Dump (&lt;page&gt;&lt;revision&gt;)</option>
@@ -679,7 +681,7 @@
       const ratio = (s.yacy_reference_rss_mb / Math.max(0.5, s.rss_mb)).toFixed(0);
       document.getElementById('ram-summary').innerHTML = `
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-          <span>Mouse v0.2 C++20 Process RSS: <strong>${s.rss_mb.toFixed(2)} MB</strong></span>
+          <span>Mouse v0.3 C++20 Process RSS: <strong>${s.rss_mb.toFixed(2)} MB</strong></span>
           <span style="color:var(--green);font-weight:700;">${ratio}&times; lighter than YaCy (~600 MB)</span>
         </div>
         <div style="color:var(--muted);font-size:12px;">
@@ -851,11 +853,17 @@
       const bodyEl = document.getElementById('idx-body');
 
       titleEl.style.display = (m === 'custom') ? 'block' : 'none';
-      bodyEl.style.display = (m === 'local_dir' || m === 'crawl_url') ? 'none' : 'block';
+      bodyEl.style.display = (m === 'local_dir' || m === 'ftp' || m === 'smb' || m === 'crawl_url') ? 'none' : 'block';
 
       if (m === 'local_dir') {
         urlEl.placeholder = 'Local directory path (e.g. include/mouse or F:/documents)';
         urlEl.value = 'include/mouse';
+      } else if (m === 'ftp') {
+        urlEl.placeholder = 'ftp://anonymous@ftp.intranet.local:21/docs';
+        urlEl.value = 'ftp://127.0.0.1:2121/docs';
+      } else if (m === 'smb') {
+        urlEl.placeholder = 'smb://fileserver/engineering or \\\\fileserver\\engineering';
+        urlEl.value = 'smb://fileserver/engineering';
       } else if (m === 'crawl_url') {
         urlEl.placeholder = 'https://github.com/pisa-engine/BMP';
         urlEl.value = 'https://github.com/pisa-engine/BMP';
