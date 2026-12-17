@@ -611,11 +611,12 @@ public:
             return fetch_plain_http(url, body_out, err_out);
         }
         if (url.rfind("https://", 0) == 0) {
+            const std::string ua = "Mozilla/5.0 (compatible; MouseSearch/0.3; +P2P-C++20)";
 #ifdef _WIN32
-            std::string cmd = "curl.exe -fsSL --max-time 8 --max-filesize 1048576 \"" + url + "\" 2>NUL";
+            std::string cmd = "curl.exe -fsSL -A \"" + ua + "\" --max-time 10 --max-filesize 4194304 \"" + url + "\" 2>NUL";
             FILE* pipe = ::_popen(cmd.c_str(), "rb");
 #else
-            std::string cmd = "curl -fsSL --max-time 8 --max-filesize 1048576 '" + url + "' 2>/dev/null";
+            std::string cmd = "curl -fsSL -A '" + ua + "' --max-time 10 --max-filesize 4194304 '" + url + "' 2>/dev/null";
             FILE* pipe = ::popen(cmd.c_str(), "r");
 #endif
             if (!pipe) {
@@ -625,19 +626,20 @@ public:
             char buf[4096];
             body_out.clear();
             while (size_t n = std::fread(buf, 1, sizeof(buf), pipe)) {
-                body_out.append(buf, n);
-                if (body_out.size() > 512 * 1024) break;
+                if (body_out.size() < 2 * 1024 * 1024) {
+                    body_out.append(buf, n);
+                }
             }
 #ifdef _WIN32
             int rc = ::_pclose(pipe);
 #else
             int rc = ::pclose(pipe);
 #endif
-            if (rc != 0 || body_out.empty()) {
+            if (body_out.empty() && rc != 0) {
                 err_out = "HTTPS fetch failed or host unreachable";
                 return false;
             }
-            return true;
+            return !body_out.empty();
         }
         err_out = "URL must start with http:// or https://";
         return false;
@@ -651,6 +653,7 @@ private:
             switch (c) {
                 case ':': case '/': case '.': case '-': case '_': case '~':
                 case '?': case '&': case '=': case '%': case '#': case '+': case '@':
+                case '(': case ')': case ',': case ';':
                     break;
                 default:
                     return false;
