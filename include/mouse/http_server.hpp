@@ -4,9 +4,12 @@
 
 #include <atomic>
 #include <cctype>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <functional>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -62,15 +65,15 @@ public:
         return out;
     }
 
-    bool start_background(const std::string& bind_ip, uint16_t port, Handler handler) {
+    bool start_background(const std::string& bind_ip, uint16_t port, Handler handler, size_t num_workers = 8) {
         if (running_.load()) return false;
         net::ensure_init();
         handler_ = std::move(handler);
 
-        listen_fd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-        if (listen_fd_ == net::INVALID_SOCK) return false;
+        net::SocketHandle lfd = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (lfd == net::INVALID_SOCK) return false;
 
-        net::set_reuseaddr(listen_fd_);
+        net::set_reuseaddr(lfd);
 
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
@@ -81,50 +84,97 @@ public:
             ::inet_pton(AF_INET, bind_ip.c_str(), &addr.sin_addr);
         }
 
-        if (::bind(listen_fd_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
-            net::close_socket(listen_fd_);
-            listen_fd_ = net::INVALID_SOCK;
+        if (::bind(lfd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+            net::close_socket(lfd);
             return false;
         }
-        if (::listen(listen_fd_, 128) != 0) {
-            net::close_socket(listen_fd_);
-            listen_fd_ = net::INVALID_SOCK;
+        if (::listen(lfd, 128) != 0) {
+            net::close_socket(lfd);
             return false;
         }
 
+        listen_fd_.store(lfd);
         running_.store(true);
+
+        num_workers = std::max<size_t>(2, num_workers);
+        workers_.clear();
+        workers_.reserve(num_workers);
+        for (size_t i = 0; i < num_workers; ++i) {
+            workers_.emplace_back([this]() { worker_loop(); });
+        }
         accept_thread_ = std::thread([this]() { accept_loop(); });
         return true;
     }
 
     void stop() {
         if (!running_.exchange(false)) return;
-        if (listen_fd_ != net::INVALID_SOCK) {
-            net::shutdown_socket(listen_fd_);
-            net::close_socket(listen_fd_);
-            listen_fd_ = net::INVALID_SOCK;
+        net::SocketHandle lfd = listen_fd_.exchange(net::INVALID_SOCK);
+        if (lfd != net::INVALID_SOCK) {
+            net::shutdown_socket(lfd);
+            net::close_socket(lfd);
         }
+        q_cv_.notify_all();
         if (accept_thread_.joinable()) {
             accept_thread_.join();
+        }
+        for (auto& w : workers_) {
+            if (w.joinable()) w.join();
+        }
+        workers_.clear();
+        std::lock_guard<std::mutex> lk(q_mu_);
+        while (!conn_queue_.empty()) {
+            net::close_socket(conn_queue_.front());
+            conn_queue_.pop_front();
         }
     }
 
 private:
-    net::SocketHandle listen_fd_ = net::INVALID_SOCK;
+    static constexpr size_t MAX_QUEUE_DEPTH = 256;
+
+    std::atomic<net::SocketHandle> listen_fd_{net::INVALID_SOCK};
     std::atomic<bool> running_{false};
     std::thread accept_thread_;
+    std::vector<std::thread> workers_;
+    std::mutex q_mu_;
+    std::condition_variable q_cv_;
+    std::deque<net::SocketHandle> conn_queue_;
     Handler handler_;
 
     void accept_loop() {
         while (running_.load()) {
+            net::SocketHandle lfd = listen_fd_.load();
+            if (lfd == net::INVALID_SOCK) break;
             sockaddr_in cli{};
             socklen_t clen = sizeof(cli);
-            net::SocketHandle cfd = ::accept(listen_fd_, reinterpret_cast<sockaddr*>(&cli), &clen);
+            net::SocketHandle cfd = ::accept(lfd, reinterpret_cast<sockaddr*>(&cli), &clen);
             if (cfd == net::INVALID_SOCK) {
                 if (!running_.load()) break;
                 continue;
             }
-            std::thread([this, cfd]() { handle_client(cfd); }).detach();
+            std::lock_guard<std::mutex> lk(q_mu_);
+            if (!running_.load() || conn_queue_.size() >= MAX_QUEUE_DEPTH) {
+                net::close_socket(cfd);
+            } else {
+                conn_queue_.push_back(cfd);
+                q_cv_.notify_one();
+            }
+        }
+    }
+
+    void worker_loop() {
+        while (true) {
+            net::SocketHandle cfd = net::INVALID_SOCK;
+            {
+                std::unique_lock<std::mutex> lk(q_mu_);
+                q_cv_.wait(lk, [this]() { return !running_.load() || !conn_queue_.empty(); });
+                if (conn_queue_.empty()) {
+                    if (!running_.load()) break;
+                    continue;
+                }
+                cfd = conn_queue_.front();
+                conn_queue_.pop_front();
+            }
+            handle_client(cfd);
         }
     }
 
@@ -214,6 +264,7 @@ private:
         const char* status_text = (resp.status == 200) ? "OK"
                                 : (resp.status == 204) ? "No Content"
                                 : (resp.status == 400) ? "Bad Request"
+                                : (resp.status == 401) ? "Unauthorized"
                                 : (resp.status == 404) ? "Not Found"
                                                        : "Internal Server Error";
 
@@ -223,7 +274,7 @@ private:
             << "Content-Length: " << resp.body.size() << "\r\n"
             << "Access-Control-Allow-Origin: *\r\n"
             << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
-            << "Access-Control-Allow-Headers: Content-Type\r\n"
+            << "Access-Control-Allow-Headers: Content-Type, X-Mouse-Token\r\n"
             << "Connection: close\r\n\r\n";
 
         std::string head_bytes = out.str();

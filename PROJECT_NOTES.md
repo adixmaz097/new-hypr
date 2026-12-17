@@ -277,6 +277,11 @@ MRL code (public): https://github.com/RAIVNLab/MRL
      - Up to `num_captains` (default `5`) Domain Squads, each led by `1 Captain + 3 Mini-Spiders` (`4` polite staggered spiders per domain, `20` total workers — right inside Airtel Xstream Wi-Fi's safe NAT/airtime zone).
      - Captain claims unclaimed domains via `TresTreeFrontier::pop_unclaimed_host`, refills via `pop_for_host`, and feeds newly discovered same-domain links directly into its squad's `team_queue` while pushing cross-domain links to the global frontier.
      - Deferred batch rebuild (`rebuild_now = false` + `flush_rebuild()` every `100` pages + automatic `corpus.jsonl` export) eliminates index-rebuild slowdown on 30K–100K+ page overnight crawls.
+  6. **Selectable `Single-Thread (4 Spider Bots)` vs `Multi-Thread (20/40/Custom Bots)` Modes + ASan/UBSan/TSan Concurrency Hardening (`16/16` tests passing, `6.38 MB` RSS):**
+     - Added user-selectable `spider_mode` in Web UI & `POST /api/spider/start`: `single_4` (**strictly `4` spider bots = `1 Captain + 3 Mini-Spiders`**), `multi_20` (`20` bots = `5×4`, Airtel Safe), `multi_40` (`40` bots = `10×4`, Night Turbo), and `custom`.
+     - Concurrency hardening: replaced `.detach()` HTTP client threads with an 8-worker bounded thread pool (`MAX_QUEUE_DEPTH = 256`) + `std::atomic<SocketHandle>` shutdown (`http_server.hpp`); extended `doc_blooms_` & `doc_qama_` immediately during deferred batch `upsert_document(..., false)` so mid-batch semantic search cannot OOB (`bmp_index.hpp`); converted P2P byte/port fields to `std::atomic` (`p2p.hpp`); added `spider_ctrl_mu_`, `proxy_ctrl_mu_`, `snap_mu_`, `sched_mu_`, and worker exception guards (`node.hpp`).
+     - **Verified with 0 warnings / 0 leaks / 0 data races / 0 errors** across all `16/16` suites (including 20-bot crawl + 6-thread 180-request concurrent HTTP hammer) under `AddressSanitizer + UBSan` (`-fsanitize=address,undefined`), `ThreadSanitizer` (`-fsanitize=thread`), and `-O3 -Wall -Wextra -Wpedantic`.
+
 
 
 

@@ -698,6 +698,169 @@ void test_captain_and_3_mini_spiders_squad() {
     pass("Captain + 3 Mini-Spiders Squad Pool & 100-Page Batch Tokri Indexer");
 }
 
+void test_spider_modes_and_concurrent_zero_crash_stress() {
+    auto test_http_call = [](uint16_t port,
+                             const std::string& method,
+                             const std::string& path,
+                             const std::string& req_body,
+                             std::string& resp_body) -> bool {
+        net::ensure_init();
+        net::SocketHandle s = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (s == net::INVALID_SOCK) return false;
+        net::set_timeouts(s, 3);
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_port = htons(port);
+        ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+        if (::connect(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0) {
+            net::close_socket(s);
+            return false;
+        }
+        std::string wire = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" +
+                           std::to_string(port) + "\r\nContent-Type: application/json\r\n" +
+                           "Content-Length: " + std::to_string(req_body.size()) +
+                           "\r\nConnection: close\r\n\r\n" + req_body;
+        (void)::send(s, wire.data(), static_cast<int>(wire.size()), net::SEND_FLAGS);
+        std::string raw;
+        char buf[4096];
+        while (true) {
+            auto n = ::recv(s, buf, static_cast<int>(sizeof(buf)), 0);
+            if (n <= 0) break;
+            raw.append(buf, static_cast<size_t>(n));
+        }
+        net::close_socket(s);
+        size_t pos = raw.find("\r\n\r\n");
+        if (pos == std::string::npos || raw.rfind("HTTP/1.1 200", 0) != 0) return false;
+        resp_body = raw.substr(pos + 4);
+        return true;
+    };
+
+    // 1. Verify exact Spider Mode preset math: single_4 = 4 bots, multi_20 = 20 bots, multi_40 = 40 bots
+    size_t c = 99, m = 99;
+    std::string rmode;
+    MouseNode::resolve_spider_mode("single_4", c, m, rmode);
+    CHECK(c == 1 && m == 3 && (c * (1 + m)) == 4 && rmode == "single_4",
+          "single_4 mode strictly resolves to 4 spider bots (1 Captain + 3 Mini)");
+
+    MouseNode::resolve_spider_mode("multi_20", c, m, rmode);
+    CHECK(c == 5 && m == 3 && (c * (1 + m)) == 20 && rmode == "multi_20",
+          "multi_20 mode strictly resolves to 20 spider bots (5 Captains x 4)");
+
+    MouseNode::resolve_spider_mode("multi_40", c, m, rmode);
+    CHECK(c == 10 && m == 3 && (c * (1 + m)) == 40 && rmode == "multi_40",
+          "multi_40 mode strictly resolves to 40 spider bots (10 Captains x 4)");
+
+    // 2. Spin up mock multi-page HTTP origin + live MouseNode HTTP API for concurrent stress test
+    HttpServer origin_srv;
+    bool ok_origin = origin_srv.start_background("127.0.0.1", 19581, [](const HttpRequest& req) {
+        HttpResponse r;
+        r.content_type = "text/html; charset=utf-8";
+        if (req.path == "/robots.txt") {
+            r.content_type = "text/plain";
+            r.body = "User-agent: *\nAllow: /\n";
+            return r;
+        }
+        std::string slug = req.path.size() > 1 ? req.path.substr(1) : "root";
+        std::ostringstream links;
+        for (int i = 1; i <= 12; ++i) {
+            links << "<a href='/stress_" << i << "'>Stress Link " << i << "</a> ";
+        }
+        r.body = "<html><head><title>Stress Article " + slug + "</title></head><body>"
+                 "Concurrent spider stress document " + slug +
+                 " validating thread-safe BMP mid-batch semantic search key_" + slug + "_ok. " +
+                 links.str() + "</body></html>";
+        return r;
+    });
+    CHECK(ok_origin, "Started concurrent stress origin server on 19581");
+
+    std::string tmp = "/tmp/mouse_mode_stress_test";
+    std::filesystem::remove_all(tmp);
+    {
+        MouseNode node("stress-node", "Concurrency Stress", tmp, "web");
+        node.load_or_seed(SeedCorpus::alpha_docs());
+        CHECK(node.start_http("127.0.0.1", 19582), "Started MouseNode HTTP server on 19582");
+
+        // Test A: Launch Single-Thread Mode (`single_4` = strictly 4 bots) via HTTP API
+        node.frontier().push_candidate("http://127.0.0.1:19581/single_seed", "single", 0.95f, 0);
+        std::string body_start;
+        bool ok_s = test_http_call(19582, "POST", "/api/spider/start",
+                                   "{\"mode\":\"single_4\",\"max_pages\":4}", body_start);
+        auto j_start = json::parse(body_start);
+        CHECK(ok_s && j_start.get("spider_mode").as_string("") == "single_4" &&
+              j_start.get("total_bot_pool").as_int(0) == 4 &&
+              j_start.get("captains").as_int(0) == 1 &&
+              j_start.get("minis_per_captain").as_int(0) == 3,
+              "HTTP /api/spider/start with single_4 activates strictly 4 spider bots (1+3)");
+
+        for (int i = 0; i < 45; ++i) {
+            std::string st_body;
+            CHECK(test_http_call(19582, "GET", "/api/spider/status", "", st_body),
+                  "Polled /api/spider/status in single_4 mode");
+            auto js = json::parse(st_body);
+            int act = static_cast<int>(js.get("active_workers").as_int(0));
+            CHECK(act <= 4, "Single-Thread 4-Bot mode never exceeds 4 active spider workers");
+            if (!js.get("running").as_bool(false)) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        }
+        node.stop_spider();
+
+        // Test B: Heavy Multi-Thread Crawl (`multi_20` = 20 spider bots) + 6 Concurrent HTTP Hammer Threads
+        for (int s = 1; s <= 12; ++s) {
+            node.frontier().push_candidate(
+                "http://127.0.0.1:19581/multi_seed_" + std::to_string(s), "seed", 0.90f, 0);
+        }
+        std::string body_mt;
+        bool ok_mt = test_http_call(19582, "POST", "/api/spider/start",
+                                    "{\"mode\":\"multi_20\",\"max_pages\":14}", body_mt);
+        auto j_mt = json::parse(body_mt);
+        CHECK(ok_mt && j_mt.get("total_bot_pool").as_int(0) == 20,
+              "HTTP /api/spider/start with multi_20 activates 20 spider bots (5x4)");
+
+        std::atomic<int> ok_requests{0};
+        std::atomic<int> bad_requests{0};
+        std::vector<std::thread> hammer_threads;
+        for (int tid = 0; tid < 6; ++tid) {
+            hammer_threads.emplace_back([&, tid]() {
+                for (int iter = 0; iter < 30; ++iter) {
+                    int op = (tid + iter) % 6;
+                    std::string out;
+                    bool ok = false;
+                    if (op == 0) {
+                        // Unseen terms force mid-batch QAMA semantic fallback while docs_ is growing!
+                        ok = test_http_call(19582, "GET",
+                            "/api/search?q=zyx_unseen_semantic_probe&semantic=1&p2p=0", "", out);
+                    } else if (op == 1) {
+                        ok = test_http_call(19582, "GET",
+                            "/api/search?q=concurrent+spider+stress&semantic=1&p2p=0", "", out);
+                    } else if (op == 2) {
+                        ok = test_http_call(19582, "GET", "/api/stats", "", out);
+                    } else if (op == 3) {
+                        ok = test_http_call(19582, "GET", "/api/spider/status", "", out);
+                    } else if (op == 4) {
+                        ok = test_http_call(19582, "GET", "/api/suggest?q=str", "", out);
+                    } else {
+                        ok = test_http_call(19582, "POST", "/api/curate",
+                            "{\"doc_id\":1,\"boost_delta\":1}", out);
+                    }
+                    if (ok) ++ok_requests;
+                    else ++bad_requests;
+                }
+            });
+        }
+
+        for (auto& ht : hammer_threads) ht.join();
+        node.stop_spider();
+        node.stop_http();
+
+        CHECK(ok_requests.load() == 180 && bad_requests.load() == 0,
+              "All 180 concurrent HTTP requests succeeded (0 errors) during active multi-squad batch crawl");
+    }
+
+    origin_srv.stop();
+    std::filesystem::remove_all(tmp);
+    pass("Selectable 4-Bot vs Multi-Thread Modes & 180-Request Concurrent Stress Proof");
+}
+
 } // namespace
 
 int main() {
@@ -717,7 +880,8 @@ int main() {
     test_live_ftp_intranet_crawler();
     test_smb_unc_and_smb2_wire_negotiation();
     test_captain_and_3_mini_spiders_squad();
-    std::cout << "All " << g_passed << "/15 test suites PASSED! (Process RSS: "
+    test_spider_modes_and_concurrent_zero_crash_stress();
+    std::cout << "All " << g_passed << "/16 test suites PASSED! (Process RSS: "
               << MouseNode::read_process_rss_mb() << " MB)\n";
     return 0;
 }

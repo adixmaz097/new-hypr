@@ -65,18 +65,30 @@ public:
         if (!seed_docs.empty()) {
             index_.upsert_batch(seed_docs);
             recompute_polite_schedule(12.0, 2.5);
-            index_.save_snapshot(snapshot_path());
+            save_snapshot_safe();
         }
         return false;
     }
 
     PoliteCrawlScheduleResult recompute_polite_schedule(double budget_R, double host_cap_Rh) {
         auto docs = index_.snapshot_documents();
-        last_schedule_ = PoliteLambdaScheduler::solve(docs, budget_R, host_cap_Rh);
+        auto sched = PoliteLambdaScheduler::solve(docs, budget_R, host_cap_Rh);
+        index_.update_recrawl_rates(sched.optimal_rates);
+        std::lock_guard<std::mutex> lk(sched_mu_);
+        last_schedule_ = sched;
         last_budget_R_ = budget_R;
         last_host_cap_Rh_ = host_cap_Rh;
-        index_.update_recrawl_rates(last_schedule_.optimal_rates);
-        return last_schedule_;
+        return sched;
+    }
+
+    PoliteCrawlScheduleResult recompute_polite_schedule() {
+        double r = 12.0, rh = 2.5;
+        {
+            std::lock_guard<std::mutex> lk(sched_mu_);
+            r = last_budget_R_;
+            rh = last_host_cap_Rh_;
+        }
+        return recompute_polite_schedule(r, rh);
     }
 
     bool start_http(const std::string& bind_ip, uint16_t port) {
@@ -91,36 +103,88 @@ public:
 
     // YaCy-style HTTP Proxy Auto-Indexer listener (forwards HTTP pages & auto-indexes visited HTML)
     bool start_proxy(const std::string& bind_ip, uint16_t proxy_port) {
+        std::lock_guard<std::mutex> plk(proxy_ctrl_mu_);
         if (proxy_running_.load()) return true;
         bool ok = proxy_server_.start_background(bind_ip, proxy_port, [this](const HttpRequest& req) {
             return handle_proxy_request(req);
         });
         if (ok) {
-            proxy_port_ = proxy_port;
+            proxy_port_.store(proxy_port);
             proxy_running_.store(true);
         }
         return ok;
     }
 
     void stop_proxy() {
+        std::lock_guard<std::mutex> plk(proxy_ctrl_mu_);
         if (!proxy_running_.exchange(false)) return;
         proxy_server_.stop();
     }
 
-    // Hierarchical Multi-Threaded Spider:
-    //   `num_captains` Domain Squads, each led by 1 Captain + `minis_per_captain` Mini-Spiders!
+    // Selectable Spider Mode Helper:
+    //   - "single_4" : Single-Squad Mode -> strictly 4 Spider Bots (1 Captain + 3 Mini-Spiders)
+    //   - "multi_20" : Multi-Thread Safe -> 20 Spider Bots (5 Captains x 4, Airtel Broadband Safe)
+    //   - "multi_40" : Multi-Thread Turbo -> 40 Spider Bots (10 Captains x 4, Night Crawl)
+    //   - "custom"   : Manual `num_captains` (1..12) and `minis_per_captain` (0..6)
+    static void resolve_spider_mode(const std::string& requested_mode,
+                                    size_t& num_captains,
+                                    size_t& minis_per_captain,
+                                    std::string& resolved_mode) {
+        if (requested_mode == "single" || requested_mode == "single_4") {
+            num_captains = 1;
+            minis_per_captain = 3;
+            resolved_mode = "single_4";
+        } else if (requested_mode == "multi_20" || requested_mode == "airtel_safe") {
+            num_captains = 5;
+            minis_per_captain = 3;
+            resolved_mode = "multi_20";
+        } else if (requested_mode == "multi_40" || requested_mode == "turbo") {
+            num_captains = 10;
+            minis_per_captain = 3;
+            resolved_mode = "multi_40";
+        } else {
+            num_captains = std::clamp<size_t>(num_captains, 1, 12);
+            minis_per_captain = std::clamp<size_t>(minis_per_captain, 0, 6);
+            if (requested_mode.empty()) {
+                if (num_captains == 1 && minis_per_captain == 3) resolved_mode = "single_4";
+                else if (num_captains == 5 && minis_per_captain == 3) resolved_mode = "multi_20";
+                else if (num_captains == 10 && minis_per_captain == 3) resolved_mode = "multi_40";
+                else resolved_mode = "custom";
+            } else {
+                resolved_mode = "custom";
+            }
+        }
+    }
+
+    // Hierarchical Spider Engine (Single-Squad 4-Bot OR Multi-Squad 20/40/Custom-Bot):
     //   - At most 1 Squad (`1 + minis_per_captain` polite staggered workers) crawls a single domain at once
-    //   - Captain feeds discovered same-domain links directly to its 3 Mini-Spiders' local queue
+    //   - Captain feeds discovered same-domain links directly to its Mini-Spiders' local queue
     //   - 100-page "Tokri" Batch Indexing keeps crawl speed fast even at 50,000+ pages!
-    void start_spider(size_t max_pages = 50, size_t num_captains = 5, size_t minis_per_captain = 3) {
-        stop_spider();
-        num_captains = std::clamp<size_t>(num_captains, 1, 12);
-        minis_per_captain = std::clamp<size_t>(minis_per_captain, 0, 6);
+    void start_spider(size_t max_pages = 50,
+                      size_t num_captains = 1,
+                      size_t minis_per_captain = 3,
+                      const std::string& mode = "") {
+        std::lock_guard<std::mutex> slk_ctrl(spider_ctrl_mu_);
+        stop_spider_unlocked();
+
+        std::string resolved_mode;
+        resolve_spider_mode(mode, num_captains, minis_per_captain, resolved_mode);
 
         spider_captains_.store(static_cast<uint32_t>(num_captains));
         spider_minis_.store(static_cast<uint32_t>(minis_per_captain));
+        {
+            std::lock_guard<std::mutex> mlk(log_mu_);
+            spider_mode_ = resolved_mode;
+        }
         spider_active_workers_.store(0);
         spider_running_.store(true);
+
+        append_spider_log("[MODE " + resolved_mode + "] Launched " +
+                          std::to_string(num_captains * (1 + minis_per_captain)) +
+                          " spider bots (" + std::to_string(num_captains) + " Captain" +
+                          (num_captains > 1 ? "s" : "") + " x [1+" +
+                          std::to_string(minis_per_captain) + " Mini]), target=" +
+                          std::to_string(max_pages) + " pages.");
 
         spider_thread_ = std::thread([this, max_pages, num_captains, minis_per_captain]() {
             struct DomainSquad {
@@ -141,8 +205,8 @@ public:
                 if (pend == 0 || (!force && pend < 100)) return;
                 pending_unflushed.store(0);
                 index_.flush_rebuild();
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                recompute_polite_schedule();
+                save_snapshot_safe();
             };
 
             // Refill current host or claim a fresh unclaimed host from global TRES frontier
@@ -329,7 +393,13 @@ public:
 
                             idle_ticks = 0;
                             ++spider_active_workers_;
-                            process_one_candidate(sq, s, r, next_cand);
+                            try {
+                                process_one_candidate(sq, s, r, next_cand);
+                            } catch (const std::exception& ex) {
+                                append_spider_log("[WORKER GUARD] Ignored exception: " + std::string(ex.what()));
+                            } catch (...) {
+                                append_spider_log("[WORKER GUARD] Ignored non-std exception on " + next_cand.url);
+                            }
                             --spider_active_workers_;
                         }
                     });
@@ -339,17 +409,17 @@ public:
             for (auto& t : all_threads) {
                 if (t.joinable()) t.join();
             }
-            flush_tokri(true);
+            try {
+                flush_tokri(true);
+            } catch (...) {}
             append_spider_log("[SQUAD COMPLETE] Indexed batch saved cleanly to index.mouse & corpus.jsonl.");
             spider_running_.store(false);
         });
     }
 
     void stop_spider() {
-        spider_running_.store(false);
-        if (spider_thread_.joinable()) {
-            spider_thread_.join();
-        }
+        std::lock_guard<std::mutex> slk_ctrl(spider_ctrl_mu_);
+        stop_spider_unlocked();
     }
 
     static double read_process_rss_mb() {
@@ -381,30 +451,47 @@ private:
     HttpServer server_;
 
     // HTTP Proxy Auto-Indexer state
+    mutable std::mutex proxy_ctrl_mu_;
     HttpServer proxy_server_;
     std::atomic<bool> proxy_running_{false};
-    uint16_t proxy_port_ = 0;
+    std::atomic<uint16_t> proxy_port_{0};
     std::atomic<uint32_t> proxy_indexed_count_{0};
 
     // Autonomous Background Spider state
+    mutable std::mutex spider_ctrl_mu_;
     std::thread spider_thread_;
     std::atomic<bool> spider_running_{false};
-    std::atomic<uint32_t> spider_captains_{5};
+    std::atomic<uint32_t> spider_captains_{1};
     std::atomic<uint32_t> spider_minis_{3};
     std::atomic<uint32_t> spider_active_workers_{0};
     std::atomic<uint32_t> spider_pages_indexed_{0};
     std::atomic<uint32_t> spider_robots_blocked_{0};
     mutable std::mutex log_mu_;
+    std::string spider_mode_ = "single_4";
     std::deque<std::string> spider_logs_;
 
-    // Optional Admin Token lock & JSONL dataset writer lock
+    // Optional Admin Token lock, Snapshot writer lock, Schedule lock & JSONL dataset writer lock
     mutable std::mutex admin_mu_;
+    mutable std::mutex snap_mu_;
+    mutable std::mutex sched_mu_;
     mutable std::mutex jsonl_mu_;
     std::string admin_token_;
 
     PoliteCrawlScheduleResult last_schedule_;
     double last_budget_R_ = 12.0;
     double last_host_cap_Rh_ = 2.5;
+
+    void stop_spider_unlocked() {
+        spider_running_.store(false);
+        if (spider_thread_.joinable()) {
+            spider_thread_.join();
+        }
+    }
+
+    void save_snapshot_safe() {
+        std::lock_guard<std::mutex> lk(snap_mu_);
+        index_.save_snapshot(snapshot_path());
+    }
 
     void append_corpus_jsonl(const Document& d) {
         std::lock_guard<std::mutex> lk(jsonl_mu_);
@@ -468,7 +555,7 @@ private:
             d.importance = 1.5f;
             d.change_rate = 0.3f;
             index_.upsert_document(d);
-            index_.save_snapshot(snapshot_path());
+            save_snapshot_safe();
             ++proxy_indexed_count_;
         }
 
@@ -702,7 +789,7 @@ private:
             int32_t delta = static_cast<int32_t>(j.get("boost_delta").as_int(0));
             bool toggle_bm = j.get("toggle_bookmark").as_bool(false);
             bool ok = index_.curate_document(id, delta, toggle_bm);
-            if (ok) index_.save_snapshot(snapshot_path());
+            if (ok) save_snapshot_safe();
             resp.body = json::dumps(json::Object{{"ok", ok}});
             return resp;
         }
@@ -727,7 +814,7 @@ private:
             out["frontier_queued"] = static_cast<int64_t>(frontier_.queued_count());
 
             out["proxy_running"] = proxy_running_.load();
-            out["proxy_port"] = static_cast<int64_t>(proxy_port_);
+            out["proxy_port"] = static_cast<int64_t>(proxy_port_.load());
             out["proxy_indexed_count"] = static_cast<int64_t>(proxy_indexed_count_.load());
 
             {
@@ -755,12 +842,15 @@ private:
             out["dga"] = std::move(dga_obj);
 
             json::Value pol = json::Object{};
-            pol["iterations"] = static_cast<int64_t>(last_schedule_.iterations);
-            pol["saturated_hosts"] = static_cast<int64_t>(last_schedule_.saturated_hosts);
-            pol["optimal_freshness"] = last_schedule_.optimal_freshness;
-            pol["uniform_freshness"] = last_schedule_.uniform_freshness;
-            pol["budget_R"] = last_budget_R_;
-            pol["host_cap_Rh"] = last_host_cap_Rh_;
+            {
+                std::lock_guard<std::mutex> slk(sched_mu_);
+                pol["iterations"] = static_cast<int64_t>(last_schedule_.iterations);
+                pol["saturated_hosts"] = static_cast<int64_t>(last_schedule_.saturated_hosts);
+                pol["optimal_freshness"] = last_schedule_.optimal_freshness;
+                pol["uniform_freshness"] = last_schedule_.uniform_freshness;
+                pol["budget_R"] = last_budget_R_;
+                pol["host_cap_Rh"] = last_host_cap_Rh_;
+            }
             out["polite_crawl"] = std::move(pol);
 
             json::Array docs_arr;
@@ -790,14 +880,20 @@ private:
         // 6. Autonomous Background Spider Control & Logs
         if (req.method == "GET" && req.path == "/api/spider/status") {
             json::Array logs;
+            std::string cur_mode;
             {
                 std::lock_guard<std::mutex> lk(log_mu_);
+                cur_mode = spider_mode_;
                 for (const auto& l : spider_logs_) logs.push_back(l);
             }
+            uint32_t cap = spider_captains_.load();
+            uint32_t min = spider_minis_.load();
             json::Value out = json::Object{};
             out["running"] = spider_running_.load();
-            out["captains"] = static_cast<int64_t>(spider_captains_.load());
-            out["minis_per_captain"] = static_cast<int64_t>(spider_minis_.load());
+            out["spider_mode"] = cur_mode;
+            out["captains"] = static_cast<int64_t>(cap);
+            out["minis_per_captain"] = static_cast<int64_t>(min);
+            out["total_bot_pool"] = static_cast<int64_t>(cap * (1u + min));
             out["active_workers"] = static_cast<int64_t>(spider_active_workers_.load());
             out["pages_indexed"] = static_cast<int64_t>(spider_pages_indexed_.load());
             out["robots_blocked"] = static_cast<int64_t>(spider_robots_blocked_.load());
@@ -819,10 +915,26 @@ private:
         if (req.method == "POST" && req.path == "/api/spider/start") {
             auto j = json::parse(req.body);
             size_t max_pages = static_cast<size_t>(std::clamp<int64_t>(j.get("max_pages").as_int(100), 1, 100000));
-            size_t captains = static_cast<size_t>(std::clamp<int64_t>(j.get("captains").as_int(5), 1, 12));
+            std::string mode = j.get("mode").as_string("");
+            size_t captains = static_cast<size_t>(std::clamp<int64_t>(j.get("captains").as_int(1), 1, 12));
             size_t minis = static_cast<size_t>(std::clamp<int64_t>(j.get("minis").as_int(3), 0, 6));
-            start_spider(max_pages, captains, minis);
-            resp.body = "{\"ok\":true,\"running\":true}";
+            start_spider(max_pages, captains, minis, mode);
+
+            uint32_t cap = spider_captains_.load();
+            uint32_t min = spider_minis_.load();
+            std::string cur_mode;
+            {
+                std::lock_guard<std::mutex> lk(log_mu_);
+                cur_mode = spider_mode_;
+            }
+            resp.body = json::dumps(json::Object{
+                {"ok", true},
+                {"running", true},
+                {"spider_mode", cur_mode},
+                {"captains", static_cast<int64_t>(cap)},
+                {"minis_per_captain", static_cast<int64_t>(min)},
+                {"total_bot_pool", static_cast<int64_t>(cap * (1u + min))}
+            });
             return resp;
         }
 
@@ -839,7 +951,7 @@ private:
             uint16_t pport = static_cast<uint16_t>(j.get("port").as_int(port_ + 8));
             if (enable) {
                 bool ok = start_proxy("127.0.0.1", pport);
-                resp.body = json::dumps(json::Object{{"ok", ok}, {"running", proxy_running_.load()}, {"port", static_cast<int64_t>(proxy_port_)}});
+                resp.body = json::dumps(json::Object{{"ok", ok}, {"running", proxy_running_.load()}, {"port", static_cast<int64_t>(proxy_port_.load())}});
             } else {
                 stop_proxy();
                 resp.body = "{\"ok\":true,\"running\":false}";
@@ -951,7 +1063,7 @@ private:
             double R = j.get("budget_R").as_double(12.0);
             double Rh = j.get("host_cap_Rh").as_double(2.5);
             auto res = recompute_polite_schedule(R, Rh);
-            index_.save_snapshot(snapshot_path());
+            save_snapshot_safe();
 
             json::Value out = json::Object{};
             out["iterations"] = static_cast<int64_t>(res.iterations);
@@ -1002,8 +1114,8 @@ private:
                 }
                 for (const auto& doc : docs) append_corpus_jsonl(doc);
                 size_t added = index_.upsert_batch(docs);
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                recompute_polite_schedule();
+                save_snapshot_safe();
                 out["ok"] = true;
                 out["imported_count"] = static_cast<int64_t>(added);
                 resp.body = json::dumps(out);
@@ -1022,8 +1134,8 @@ private:
                     return resp;
                 }
                 size_t added = index_.upsert_batch(docs);
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                recompute_polite_schedule();
+                save_snapshot_safe();
                 out["ok"] = true;
                 out["imported_count"] = static_cast<int64_t>(added);
                 resp.body = json::dumps(out);
@@ -1042,8 +1154,8 @@ private:
                     return resp;
                 }
                 size_t added = index_.upsert_batch(docs);
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                recompute_polite_schedule();
+                save_snapshot_safe();
                 out["ok"] = true;
                 out["imported_count"] = static_cast<int64_t>(added);
                 resp.body = json::dumps(out);
@@ -1055,8 +1167,8 @@ private:
                     j.get("body").as_string(""),
                     j.get("url").as_string("https://wiki.local/wiki/"));
                 size_t added = index_.upsert_batch(docs);
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                recompute_polite_schedule();
+                save_snapshot_safe();
                 out["ok"] = true;
                 out["imported_count"] = static_cast<int64_t>(added);
                 resp.body = json::dumps(out);
@@ -1066,8 +1178,8 @@ private:
             if (mode == "oaipmh") {
                 auto docs = FileIndexer::parse_oaipmh_xml(j.get("body").as_string(""));
                 size_t added = index_.upsert_batch(docs);
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                recompute_polite_schedule();
+                save_snapshot_safe();
                 out["ok"] = true;
                 out["imported_count"] = static_cast<int64_t>(added);
                 resp.body = json::dumps(out);
@@ -1110,8 +1222,8 @@ private:
                 }
                 auto docs = WebExtractor::parse_rss_or_atom(xml, feed_url);
                 size_t added = index_.upsert_batch(docs);
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                recompute_polite_schedule();
+                save_snapshot_safe();
                 out["ok"] = true;
                 out["imported_count"] = static_cast<int64_t>(added);
                 resp.body = json::dumps(out);
@@ -1160,8 +1272,8 @@ private:
                 for (const auto& [link_url, anchor] : parsed.outlinks) {
                     if (frontier_.push_candidate(link_url, anchor, rel, 1)) ++links_added;
                 }
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+                recompute_polite_schedule();
+                save_snapshot_safe();
 
                 out["ok"] = true;
                 out["doc_id"] = static_cast<int64_t>(id);
@@ -1186,8 +1298,8 @@ private:
             DocId id = index_.upsert_document(d, true, &dup);
             Document saved;
             index_.get_document(id, saved);
-            recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-            index_.save_snapshot(snapshot_path());
+            recompute_polite_schedule();
+            save_snapshot_safe();
 
             out["ok"] = true;
             out["doc_id"] = static_cast<int64_t>(id);

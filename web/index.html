@@ -358,20 +358,29 @@
     <section id="tab-crawler" class="tab-pane">
       <div class="grid-2">
         <div class="card">
-          <h3>Captain + Mini-Spiders Squad (TRES + <code>robots.txt</code> + 100-Page Batch)</h3>
-          <p class="sub">Each Captain claims a domain and leads <strong>3 Mini-Spiders</strong> with polite staggered pauses + 100-page batch commits.</p>
+          <h3>Captain + Mini-Spiders Squad (Single 4-Bot vs Multi-Thread Selector)</h3>
+          <p class="sub">Choose <strong>Single-Thread (4 Spider Bots: 1 Captain + 3 Mini)</strong> for ultra-gentle crawling or <strong>Multi-Thread (20 / 40 Bots)</strong> for parallel multi-domain speed.</p>
+          <div style="margin-bottom:10px;">
+            <select id="spider-mode" onchange="onSpiderModeChange()" style="width:100%;">
+              <option value="single_4" selected>Single-Thread Mode — 4 Spider Bots (1 Captain + 3 Mini, Ultra-Safe)</option>
+              <option value="multi_20">Multi-Thread Safe — 20 Spider Bots (5 Captains &times; 4, Airtel Broadband)</option>
+              <option value="multi_40">Multi-Thread Turbo — 40 Spider Bots (10 Captains &times; 4, Night Crawl)</option>
+              <option value="custom">Custom Squad Mode — Manual Captains &amp; Mini-Spiders</option>
+            </select>
+          </div>
           <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
             <label style="font-size:12px;color:var(--muted);">Max pages:</label>
             <input id="spider-max" type="number" value="500" min="1" max="100000" style="width:88px;" />
             <label style="font-size:12px;color:var(--muted);">Captains:</label>
-            <input id="spider-captains" type="number" value="5" min="1" max="12" style="width:56px;" />
+            <input id="spider-captains" type="number" value="1" min="1" max="12" style="width:56px;" disabled oninput="updateBotPoolHint()" />
             <label style="font-size:12px;color:var(--muted);">Mini/Capt:</label>
-            <input id="spider-minis" type="number" value="3" min="0" max="6" style="width:54px;" />
+            <input id="spider-minis" type="number" value="3" min="0" max="6" style="width:54px;" disabled oninput="updateBotPoolHint()" />
+            <span id="spider-pool-badge" class="badge peer">Pool: 4 Bots</span>
             <button class="btn" onclick="startSpider()">Start Spider</button>
             <button class="btn-danger" onclick="stopSpider()">Stop</button>
           </div>
           <div id="spider-stats" style="font-size:12px;color:var(--green);margin-bottom:8px;"></div>
-          <div id="spider-logs" class="log-box">Spider idle — click Start Spider to crawl queued frontier URLs.</div>
+          <div id="spider-logs" class="log-box">Spider idle — pick Single-Thread (4 Bots) or Multi-Thread (20/40 Bots) and click Start Spider.</div>
           <h4 style="font-size:13px;margin:12px 0 6px;">TRES Tree-Frontier Leaves</h4>
           <table>
             <thead><tr><th>Leaf</th><th>URLs</th><th>Mean Reward</th><th>Representative URL</th></tr></thead>
@@ -799,14 +808,43 @@
       loadSpiderStatus();
     }
 
+    function updateBotPoolHint() {
+      const cap = Math.max(1, Math.min(12, Number(document.getElementById('spider-captains').value) || 1));
+      const minRaw = Number(document.getElementById('spider-minis').value);
+      const min = isNaN(minRaw) ? 3 : Math.max(0, Math.min(6, minRaw));
+      const total = cap * (1 + min);
+      const badge = document.getElementById('spider-pool-badge');
+      if (badge) badge.textContent = `Pool: ${total} Bots`;
+    }
+
+    function onSpiderModeChange() {
+      const mode = document.getElementById('spider-mode').value;
+      const capEl = document.getElementById('spider-captains');
+      const minEl = document.getElementById('spider-minis');
+      if (mode === 'single_4') {
+        capEl.value = 1; minEl.value = 3;
+        capEl.disabled = true; minEl.disabled = true;
+      } else if (mode === 'multi_20') {
+        capEl.value = 5; minEl.value = 3;
+        capEl.disabled = true; minEl.disabled = true;
+      } else if (mode === 'multi_40') {
+        capEl.value = 10; minEl.value = 3;
+        capEl.disabled = true; minEl.disabled = true;
+      } else {
+        capEl.disabled = false; minEl.disabled = false;
+      }
+      updateBotPoolHint();
+    }
+
     async function startSpider() {
+      const mode = document.getElementById('spider-mode').value;
       const maxPages = Number(document.getElementById('spider-max').value) || 50;
-      const captains = Number(document.getElementById('spider-captains').value) || 5;
+      const captains = Number(document.getElementById('spider-captains').value) || 1;
       const minis = Number(document.getElementById('spider-minis').value);
       const res = await fetch('/api/spider/start', {
         method: 'POST',
         headers: apiHeaders({'Content-Type': 'application/json'}),
-        body: JSON.stringify({ max_pages: maxPages, captains, minis: isNaN(minis) ? 3 : minis })
+        body: JSON.stringify({ mode, max_pages: maxPages, captains, minis: isNaN(minis) ? 3 : minis })
       });
       if (res.status === 401) { alert('Admin token required — unlock in Engine tab.'); return; }
       loadSpiderStatus();
@@ -830,11 +868,12 @@
     async function loadSpiderStatus() {
       const res = await fetch('/api/spider/status');
       const d = await res.json();
-      const cap = d.captains || 5;
+      const cap = d.captains || 1;
       const min = (d.minis_per_captain !== undefined) ? d.minis_per_captain : 3;
-      const maxPool = cap * (1 + min);
+      const maxPool = d.total_bot_pool || (cap * (1 + min));
+      const modeLbl = (d.spider_mode || 'single_4').toUpperCase();
       document.getElementById('spider-stats').textContent =
-        `Status: ${d.running ? 'RUNNING' : 'IDLE'} (${d.active_workers||0}/${maxPool} Spiders [${cap} Capt × (1+${min} Mini)]) | Pages Indexed: ${d.pages_indexed} | robots.txt: ${d.robots_blocked} | Frontier: ${d.frontier_queued}`;
+        `Status: ${d.running ? 'RUNNING' : 'IDLE'} [${modeLbl}] (${d.active_workers||0}/${maxPool} Bots = ${cap} Capt × [1+${min} Mini]) | Pages Indexed: ${d.pages_indexed} | robots.txt: ${d.robots_blocked} | Frontier: ${d.frontier_queued}`;
       if (d.logs && d.logs.length) {
         document.getElementById('spider-logs').textContent = d.logs.join('\n');
       }

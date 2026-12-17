@@ -7,6 +7,7 @@
 #include "mouse/types.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <mutex>
@@ -68,7 +69,7 @@ public:
     }
 
     // Refresh MINERVA compact directory Posts + Proof Bloom + Gossip Peer Auto-Discovery
-    size_t sync_manifests() {
+    size_t sync_manifests(bool allow_followup = true) {
         std::vector<RemotePeerState> copy;
         {
             std::lock_guard<std::mutex> lk(mu_);
@@ -136,10 +137,8 @@ public:
             if (add_peer(gh, gport, gid)) any_new = true;
         }
         // Perform one bounded follow-up sync if gossip discovered new neighbors
-        if (any_new && !in_gossip_followup_) {
-            in_gossip_followup_ = true;
-            alive = sync_manifests();
-            in_gossip_followup_ = false;
+        if (any_new && allow_followup) {
+            alive = sync_manifests(false);
         }
         return alive;
     }
@@ -449,19 +448,18 @@ public:
 
     const std::string& self_id() const { return self_id_; }
     const std::string& specialization() const { return specialization_; }
-    uint64_t cumulative_bytes_sent() const { return total_p2p_bytes_sent_; }
-    uint64_t cumulative_bytes_naive() const { return total_p2p_bytes_naive_; }
+    uint64_t cumulative_bytes_sent() const { return total_p2p_bytes_sent_.load(); }
+    uint64_t cumulative_bytes_naive() const { return total_p2p_bytes_naive_.load(); }
 
 private:
     mutable std::mutex mu_;
     std::string self_id_;
     std::string specialization_;
-    uint16_t self_port_ = 0;
+    std::atomic<uint16_t> self_port_{0};
     bool intranet_only_ = false;
-    bool in_gossip_followup_ = false;
     std::vector<RemotePeerState> peers_;
-    uint64_t total_p2p_bytes_sent_ = 0;
-    uint64_t total_p2p_bytes_naive_ = 0;
+    std::atomic<uint64_t> total_p2p_bytes_sent_{0};
+    std::atomic<uint64_t> total_p2p_bytes_naive_{0};
 
     static bool http_request(const std::string& host,
                              uint16_t port,

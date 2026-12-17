@@ -90,6 +90,20 @@ public:
 
         if (rebuild_now) {
             rebuild_unlocked();
+        } else {
+            // Maintain invariant doc_blooms_.size() == doc_qama_.size() == docs_.size() during deferred batches!
+            while (doc_blooms_.size() < docs_.size()) {
+                const auto& cur = docs_[doc_blooms_.size()];
+                BloomSummary bs;
+                for (const auto& t : TextProcessor::tokenize(cur.title + " " + cur.body, true, true)) {
+                    bs.add(t);
+                }
+                doc_blooms_.push_back(bs);
+            }
+            while (doc_qama_.size() < docs_.size()) {
+                const auto& cur = docs_[doc_qama_.size()];
+                doc_qama_.push_back(qama_.encode_text(cur.title + " " + cur.title + " " + cur.body));
+            }
         }
         return assigned_id;
     }
@@ -385,10 +399,11 @@ public:
         auto tq0 = std::chrono::steady_clock::now();
         QamaCode q_code = qama_.encode_text(spec.raw_query);
 
+        const size_t safe_docs = std::min({docs_.size(), doc_qama_.size(), doc_blooms_.size()});
         if (spec.use_semantic && heap.size() < spec.top_k) {
             std::unordered_set<DocId> in_heap;
             for (const auto& rc : heap) in_heap.insert(rc.doc_id);
-            for (DocId did = 0; did < docs_.size(); ++did) {
+            for (DocId did = 0; did < safe_docs; ++did) {
                 if (in_heap.count(did)) continue;
                 float qsim = QamaMrlEmbedder::similarity(q_code, doc_qama_[did], spec.mrl_dims);
                 if (qsim >= 0.42f && passes_filters(docs_[did], diag.spam_filtered_count)) {
