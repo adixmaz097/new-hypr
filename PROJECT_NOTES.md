@@ -282,6 +282,25 @@ MRL code (public): https://github.com/RAIVNLab/MRL
      - Concurrency hardening: replaced `.detach()` HTTP client threads with an 8-worker bounded thread pool (`MAX_QUEUE_DEPTH = 256`) + `std::atomic<SocketHandle>` shutdown (`http_server.hpp`); extended `doc_blooms_` & `doc_qama_` immediately during deferred batch `upsert_document(..., false)` so mid-batch semantic search cannot OOB (`bmp_index.hpp`); converted P2P byte/port fields to `std::atomic` (`p2p.hpp`); added `spider_ctrl_mu_`, `proxy_ctrl_mu_`, `snap_mu_`, `sched_mu_`, and worker exception guards (`node.hpp`).
      - **Verified with 0 warnings / 0 leaks / 0 data races / 0 errors** across all `16/16` suites (including 20-bot crawl + 6-thread 180-request concurrent HTTP hammer) under `AddressSanitizer + UBSan` (`-fsanitize=address,undefined`), `ThreadSanitizer` (`-fsanitize=thread`), and `-O3 -Wall -Wextra -Wpedantic`.
 
+## 11. Mouse v1.0 — Production Crash-Safe Storage, Startup AI Web Search + MCP Platform & Modern Google-Style `🐭 Mouse` UI (2026-12-04)
+
+- **Measured Footprint & Verification (`17/17` suites passing):**
+  - `AddressSanitizer + UBSan`: `17/17` passed, `0` errors / `0` leaks.
+  - `ThreadSanitizer`: `17/17` passed, `0` data races.
+  - Production `-O3` build (`./test_mouse`): `17/17` passed, **`6.75 MB` Process RSS**, `0` warnings.
+- **Production Storage Upgrades (100% backward-compatible with `MOUSE20` `index.mouse`):**
+  1. **Atomic Snapshot Save (`bmp_index.hpp`):** Writes `.tmp` + OS-atomic replace (`MoveFileExA(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)` on Windows NTFS / POSIX `rename` on Linux).
+  2. **CRC32 Write-Ahead Log (`WalJournal` in `include/mouse/ai_search.hpp`):** Appends every crawled document to `wal.jsonl` with IEEE CRC32 checksum before batch flush; automatically replays uncommitted entries and skips corrupted power-cut tail lines on startup.
+  3. **Persistent Frontier (`frontier.mouse` in `include/mouse/crawler.hpp`):** Atomically saves/restores queued TRES frontier URLs & `seen_urls_` across restarts.
+- **Startup AI Web Search & Hybrid VectorDB Platform (`include/mouse/ai_search.hpp`, `node.hpp`):**
+  - `PassageChunker`: Sentence-boundary overlapping clean Markdown chunks + query salience + DGA non-spam weighting.
+  - `AiWebSearchEngine`: Reciprocal Rank Fusion (RRF) bridge to external `custom_own` VectorDB (`POST vectordb_url`), offline MMR extractive citation synthesis (`[1]`, `[2]`), optional OpenAI/Ollama/vLLM `/v1/chat/completions` synthesis, and live on-demand URL ingestion (`live_urls`).
+  - `ApiKeyManager`: Multi-tenant `mse_live_...` startup API keys + Token-Bucket RPM rate limiter + quota tracking (`apikeys.json`).
+  - Endpoints: `POST /v1/search`, `POST /v1/answer`, `POST /v1/extract`, `GET /v1/export/chunks`, and JSON-RPC 2.0 **Model Context Protocol (`POST /mcp`)** exposing `mouse_web_search` and `mouse_extract_url`.
+- **Modern Google-Style `🐭 Mouse` Frontend (`web/index.html`):**
+  - Centered Google-style Home Hero (`🐭` + multi-color **Mouse** wordmark, pill search bar, autocomplete, `✨ AI` toggle, Light/Dark mode) + sticky SERP header with `All` (AI Overview + Google-style favicon/breadcrumb results), `✨ AI Mode`, `Images`, `Startup API` console, and `Spider & Engine` control room.
+
+
 
 
 

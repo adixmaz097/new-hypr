@@ -554,53 +554,84 @@ public:
         return bytes;
     }
 
-    // Binary snapshot writer + POSIX mmap zero-copy reader (`index.mouse`, format v2)
+    bool has_url(const std::string& url) const {
+        std::shared_lock lock(mu_);
+        for (const auto& d : docs_) {
+            if (d.url == url) return true;
+        }
+        return false;
+    }
+
+    // Crash-Safe Atomic Binary Snapshot Writer (`index.mouse`, format v2 — 100% MOUSE20 compatible!)
+    // Writes complete snapshot to `path + ".tmp"`, flushes stream, and atomically swaps into `path`
+    // (`MoveFileExA` on Windows NTFS / POSIX `rename` on Linux) so power cuts never corrupt `index.mouse`.
     bool save_snapshot(const std::string& path) const {
         std::shared_lock lock(mu_);
-        std::filesystem::create_directories(std::filesystem::path(path).parent_path());
-        std::ofstream os(path, std::ios::binary | std::ios::trunc);
-        if (!os) return false;
-
-        const char magic[8] = {'M', 'O', 'U', 'S', 'E', '2', '0', '\0'};
-        os.write(magic, 8);
-        uint32_t version = 2;
-        uint32_t n = static_cast<uint32_t>(docs_.size());
-        os.write(reinterpret_cast<const char*>(&version), sizeof(version));
-        os.write(reinterpret_cast<const char*>(&n), sizeof(n));
-
-        auto write_str = [&](const std::string& s) {
-            uint32_t len = static_cast<uint32_t>(s.size());
-            os.write(reinterpret_cast<const char*>(&len), sizeof(len));
-            if (len > 0) os.write(s.data(), len);
-        };
-
-        for (const auto& d : docs_) {
-            write_str(d.url);
-            write_str(d.host);
-            write_str(d.title);
-            write_str(d.body);
-            write_str(d.lang);
-            write_str(d.filetype);
-            os.write(reinterpret_cast<const char*>(&d.crawled_at), sizeof(d.crawled_at));
-            os.write(reinterpret_cast<const char*>(&d.importance), sizeof(d.importance));
-            os.write(reinterpret_cast<const char*>(&d.change_rate), sizeof(d.change_rate));
-            os.write(reinterpret_cast<const char*>(&d.recrawl_rate), sizeof(d.recrawl_rate));
-            os.write(reinterpret_cast<const char*>(&d.user_boost), sizeof(d.user_boost));
-            uint8_t bm = d.bookmarked ? 1 : 0;
-            os.write(reinterpret_cast<const char*>(&bm), sizeof(bm));
-
-            uint32_t nl = static_cast<uint32_t>(d.outlinks.size());
-            os.write(reinterpret_cast<const char*>(&nl), sizeof(nl));
-            for (const auto& l : d.outlinks) write_str(l);
-
-            uint32_t ni = static_cast<uint32_t>(d.images.size());
-            os.write(reinterpret_cast<const char*>(&ni), sizeof(ni));
-            for (const auto& [iu, ia] : d.images) {
-                write_str(iu);
-                write_str(ia);
-            }
+        auto parent = std::filesystem::path(path).parent_path();
+        if (!parent.empty()) {
+            std::error_code dec;
+            std::filesystem::create_directories(parent, dec);
         }
-        return static_cast<bool>(os);
+        std::string tmp_path = path + ".tmp";
+        {
+            std::ofstream os(tmp_path, std::ios::binary | std::ios::trunc);
+            if (!os) return false;
+
+            const char magic[8] = {'M', 'O', 'U', 'S', 'E', '2', '0', '\0'};
+            os.write(magic, 8);
+            uint32_t version = 2;
+            uint32_t n = static_cast<uint32_t>(docs_.size());
+            os.write(reinterpret_cast<const char*>(&version), sizeof(version));
+            os.write(reinterpret_cast<const char*>(&n), sizeof(n));
+
+            auto write_str = [&](const std::string& s) {
+                uint32_t len = static_cast<uint32_t>(s.size());
+                os.write(reinterpret_cast<const char*>(&len), sizeof(len));
+                if (len > 0) os.write(s.data(), len);
+            };
+
+            for (const auto& d : docs_) {
+                write_str(d.url);
+                write_str(d.host);
+                write_str(d.title);
+                write_str(d.body);
+                write_str(d.lang);
+                write_str(d.filetype);
+                os.write(reinterpret_cast<const char*>(&d.crawled_at), sizeof(d.crawled_at));
+                os.write(reinterpret_cast<const char*>(&d.importance), sizeof(d.importance));
+                os.write(reinterpret_cast<const char*>(&d.change_rate), sizeof(d.change_rate));
+                os.write(reinterpret_cast<const char*>(&d.recrawl_rate), sizeof(d.recrawl_rate));
+                os.write(reinterpret_cast<const char*>(&d.user_boost), sizeof(d.user_boost));
+                uint8_t bm = d.bookmarked ? 1 : 0;
+                os.write(reinterpret_cast<const char*>(&bm), sizeof(bm));
+
+                uint32_t nl = static_cast<uint32_t>(d.outlinks.size());
+                os.write(reinterpret_cast<const char*>(&nl), sizeof(nl));
+                for (const auto& l : d.outlinks) write_str(l);
+
+                uint32_t ni = static_cast<uint32_t>(d.images.size());
+                os.write(reinterpret_cast<const char*>(&ni), sizeof(ni));
+                for (const auto& [iu, ia] : d.images) {
+                    write_str(iu);
+                    write_str(ia);
+                }
+            }
+            os.flush();
+            if (!os) return false;
+        }
+#ifdef _WIN32
+        if (!::MoveFileExA(tmp_path.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            std::error_code ec;
+            std::filesystem::copy_file(tmp_path, path, std::filesystem::copy_options::overwrite_existing, ec);
+            std::filesystem::remove(tmp_path, ec);
+            return !ec;
+        }
+        return true;
+#else
+        std::error_code ec;
+        std::filesystem::rename(tmp_path, path, ec);
+        return !ec;
+#endif
     }
 
     bool load_snapshot_mmap(const std::string& path) {

@@ -266,6 +266,7 @@ private:
                                 : (resp.status == 400) ? "Bad Request"
                                 : (resp.status == 401) ? "Unauthorized"
                                 : (resp.status == 404) ? "Not Found"
+                                : (resp.status == 429) ? "Too Many Requests"
                                                        : "Internal Server Error";
 
         std::ostringstream out;
@@ -274,7 +275,7 @@ private:
             << "Content-Length: " << resp.body.size() << "\r\n"
             << "Access-Control-Allow-Origin: *\r\n"
             << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
-            << "Access-Control-Allow-Headers: Content-Type, X-Mouse-Token\r\n"
+            << "Access-Control-Allow-Headers: Content-Type, X-Mouse-Token, Authorization, X-API-Key\r\n"
             << "Connection: close\r\n\r\n";
 
         std::string head_bytes = out.str();

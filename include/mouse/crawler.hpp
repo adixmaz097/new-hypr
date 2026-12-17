@@ -11,6 +11,8 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -237,6 +239,119 @@ public:
     size_t queued_count() const {
         std::lock_guard<std::mutex> lk(mu_);
         return total_queued_;
+    }
+
+    // Atomic Persistent Frontier Snapshot (`frontier.mouse`): preserves waiting URLs & seen set across restarts!
+    bool save_snapshot(const std::string& path) const {
+        std::lock_guard<std::mutex> lk(mu_);
+        auto parent = std::filesystem::path(path).parent_path();
+        if (!parent.empty()) {
+            std::error_code dec;
+            std::filesystem::create_directories(parent, dec);
+        }
+        std::string tmp_path = path + ".tmp";
+        {
+            std::ofstream os(tmp_path, std::ios::binary | std::ios::trunc);
+            if (!os) return false;
+
+            const char magic[8] = {'F', 'R', 'O', 'N', 'T', '1', '0', '\0'};
+            os.write(magic, 8);
+
+            auto write_str = [&](const std::string& s) {
+                uint32_t len = static_cast<uint32_t>(s.size());
+                os.write(reinterpret_cast<const char*>(&len), sizeof(len));
+                if (len > 0) os.write(s.data(), len);
+            };
+
+            uint32_t n_seen = static_cast<uint32_t>(seen_urls_.size());
+            os.write(reinterpret_cast<const char*>(&n_seen), sizeof(n_seen));
+            for (const auto& u : seen_urls_) write_str(u);
+
+            std::vector<TreeNode*> leaves;
+            collect_leaves(root_.get(), leaves);
+            std::vector<const FrontierCandidate*> all_items;
+            all_items.reserve(total_queued_);
+            for (TreeNode* lf : leaves) {
+                for (const auto& it : lf->items) all_items.push_back(&it);
+            }
+
+            uint32_t n_items = static_cast<uint32_t>(all_items.size());
+            os.write(reinterpret_cast<const char*>(&n_items), sizeof(n_items));
+            for (const FrontierCandidate* c : all_items) {
+                write_str(c->url);
+                write_str(c->host);
+                write_str(c->anchor_text);
+                os.write(reinterpret_cast<const char*>(&c->depth), sizeof(c->depth));
+                os.write(reinterpret_cast<const char*>(c->features.data()), sizeof(float) * 5);
+                os.write(reinterpret_cast<const char*>(&c->estimated_reward), sizeof(c->estimated_reward));
+            }
+            os.flush();
+            if (!os) return false;
+        }
+#ifdef _WIN32
+        if (!::MoveFileExA(tmp_path.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            std::error_code ec;
+            std::filesystem::copy_file(tmp_path, path, std::filesystem::copy_options::overwrite_existing, ec);
+            std::filesystem::remove(tmp_path, ec);
+            return !ec;
+        }
+        return true;
+#else
+        std::error_code ec;
+        std::filesystem::rename(tmp_path, path, ec);
+        return !ec;
+#endif
+    }
+
+    bool load_snapshot(const std::string& path) {
+        std::ifstream is(path, std::ios::binary);
+        if (!is) return false;
+        char magic[8]{};
+        if (!is.read(magic, 8) || std::memcmp(magic, "FRONT10\0", 8) != 0) return false;
+
+        auto read_str = [&](std::string& out) -> bool {
+            uint32_t len = 0;
+            if (!is.read(reinterpret_cast<char*>(&len), sizeof(len)) || len > 65536) return false;
+            out.resize(len);
+            if (len > 0 && !is.read(out.data(), len)) return false;
+            return true;
+        };
+
+        uint32_t n_seen = 0;
+        if (!is.read(reinterpret_cast<char*>(&n_seen), sizeof(n_seen)) || n_seen > 2000000) return false;
+        std::unordered_set<std::string> loaded_seen;
+        loaded_seen.reserve(std::min<uint32_t>(n_seen, 65536));
+        for (uint32_t i = 0; i < n_seen; ++i) {
+            std::string u;
+            if (!read_str(u)) return false;
+            loaded_seen.insert(std::move(u));
+        }
+
+        uint32_t n_items = 0;
+        if (!is.read(reinterpret_cast<char*>(&n_items), sizeof(n_items)) || n_items > 2000000) return false;
+        std::vector<FrontierCandidate> loaded_items;
+        loaded_items.reserve(std::min<uint32_t>(n_items, 65536));
+        for (uint32_t i = 0; i < n_items; ++i) {
+            FrontierCandidate c;
+            if (!read_str(c.url) || !read_str(c.host) || !read_str(c.anchor_text)) return false;
+            if (!is.read(reinterpret_cast<char*>(&c.depth), sizeof(c.depth))) return false;
+            if (!is.read(reinterpret_cast<char*>(c.features.data()), sizeof(float) * 5)) return false;
+            if (!is.read(reinterpret_cast<char*>(&c.estimated_reward), sizeof(c.estimated_reward))) return false;
+            loaded_items.push_back(std::move(c));
+        }
+
+        std::lock_guard<std::mutex> lk(mu_);
+        root_ = std::make_unique<TreeNode>();
+        seen_urls_ = std::move(loaded_seen);
+        host_counts_.clear();
+        total_queued_ = 0;
+        for (auto& c : loaded_items) {
+            ++host_counts_[c.host];
+            seen_urls_.insert(c.url);
+            insert_into(root_.get(), std::move(c), 0);
+            ++total_queued_;
+        }
+        return true;
     }
 
 private:

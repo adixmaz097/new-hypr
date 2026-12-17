@@ -861,10 +861,150 @@ void test_spider_modes_and_concurrent_zero_crash_stress() {
     pass("Selectable 4-Bot vs Multi-Thread Modes & 180-Request Concurrent Stress Proof");
 }
 
+void test_production_wal_persistent_frontier_ai_search_and_mcp() {
+    auto raw_http = [](uint16_t port,
+                       const std::string& method,
+                       const std::string& path,
+                       const std::string& bearer_key,
+                       const std::string& req_body,
+                       int& status_out,
+                       std::string& resp_body) -> bool {
+        net::ensure_init();
+        net::SocketHandle s = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (s == net::INVALID_SOCK) return false;
+        net::set_timeouts(s, 3);
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_port = htons(port);
+        ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+        if (::connect(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0) {
+            net::close_socket(s);
+            return false;
+        }
+        std::ostringstream wire;
+        wire << method << " " << path << " HTTP/1.1\r\n"
+             << "Host: 127.0.0.1:" << port << "\r\n"
+             << "Content-Type: application/json\r\n";
+        if (!bearer_key.empty()) wire << "Authorization: Bearer " << bearer_key << "\r\n";
+        wire << "Content-Length: " << req_body.size() << "\r\n"
+             << "Connection: close\r\n\r\n" << req_body;
+        std::string ws = wire.str();
+        (void)::send(s, ws.data(), static_cast<int>(ws.size()), net::SEND_FLAGS);
+        std::string raw;
+        char buf[4096];
+        while (true) {
+            auto n = ::recv(s, buf, static_cast<int>(sizeof(buf)), 0);
+            if (n <= 0) break;
+            raw.append(buf, static_cast<size_t>(n));
+        }
+        net::close_socket(s);
+        size_t pos = raw.find("\r\n\r\n");
+        if (pos == std::string::npos || raw.size() < 12) return false;
+        status_out = std::stoi(raw.substr(9, 3));
+        resp_body = raw.substr(pos + 4);
+        return true;
+    };
+
+    std::string tmp = "/tmp/mouse_v1_prod_ai_test";
+    std::filesystem::remove_all(tmp);
+    std::filesystem::create_directories(tmp);
+
+    // 1. Simulate power-cut WAL (`wal.jsonl` with 1 valid CRC32 doc + 1 half-written corrupt line)
+    //    AND persistent Frontier (`frontier.mouse` with 3 waiting URLs)
+    {
+        Document crash_doc;
+        crash_doc.url = "https://crash-test.org/power-cut-wal";
+        crash_doc.host = "crash-test.org";
+        crash_doc.title = "Power Cut WAL Recovery Proof";
+        crash_doc.body = "Write ahead log with CRC32 checksum guarantees zero data loss on sudden power failure.";
+        CHECK(WalJournal::append_document(tmp + "/wal.jsonl", crash_doc), "Wrote valid CRC32 WAL entry");
+
+        // Append truncated corrupt tail simulating sudden power loss mid-write
+        std::ofstream bad(tmp + "/wal.jsonl", std::ios::app | std::ios::binary);
+        bad << "{\"crc32\":123456,\"payload\":\"{\\\"url\\\":\\\"https://broken\n";
+    }
+    {
+        TresTreeFrontier f1;
+        f1.push_candidate("https://queue.org/page1", "p1", 0.9f, 0);
+        f1.push_candidate("https://queue.org/page2", "p2", 0.8f, 1);
+        f1.push_candidate("https://queue.org/page3", "p3", 0.7f, 1);
+        CHECK(f1.save_snapshot(tmp + "/frontier.mouse"), "Saved persistent frontier.mouse atomically");
+    }
+
+    // 2. Spin up mock `custom_own` VectorDB server on 19584
+    HttpServer mock_vectordb;
+    CHECK(mock_vectordb.start_background("127.0.0.1", 19584, [](const HttpRequest&) {
+        HttpResponse r;
+        r.body = "{\"hits\":[{\"url\":\"https://vectordb.custom/semantic-match\","
+                 "\"title\":\"Custom VectorDB Semantic Passage\","
+                 "\"content\":\"Paracetamol antipyretic dosage relieves fever and headache safely in adults.\","
+                 "\"score\":0.97}]}";
+        return r;
+    }), "Started mock custom_own VectorDB server on 19584");
+
+    {
+        MouseNode node("prod-ai-node", "AI Search", tmp, "web");
+        CHECK(node.load_or_seed(SeedCorpus::alpha_docs()), "Recovered node from CRC32 WAL on startup");
+        CHECK(node.frontier().queued_count() == 3, "Restored all 3 waiting URLs from persistent frontier.mouse");
+
+        auto wal_hits = node.index().search(TextProcessor::parse_query("CRC32 checksum power failure"));
+        CHECK(!wal_hits.empty() && wal_hits[0].url == "https://crash-test.org/power-cut-wal",
+              "Power-cut WAL document recovered & searchable while corrupt tail skipped");
+
+        // Configure Hybrid `custom_own` VectorDB bridge
+        AiEngineConfig cfg = node.ai_engine().get_config();
+        cfg.vectordb_url = "http://127.0.0.1:19584/search";
+        node.ai_engine().set_config(cfg);
+
+        CHECK(node.start_http("127.0.0.1", 19585), "Started Mouse AI Search HTTP server on 19585");
+
+        // 3. Test Hybrid RRF `/v1/search` (Mouse + custom_own VectorDB + Grounded Citations)
+        int status = 0;
+        std::string body;
+        CHECK(raw_http(19585, "POST", "/v1/search", "",
+                       "{\"query\":\"bukhaar fever medicine\",\"max_results\":4,\"include_answer\":true}",
+                       status, body) && status == 200,
+              "POST /v1/search returned 200 OK");
+        auto js = json::parse(body);
+        CHECK(js.get("vectordb_hybrid_active").as_bool(false) &&
+              js.get("vectordb_hits_merged").as_int(0) == 1 &&
+              js.get("answer").as_string("").find("[1]") != std::string::npos,
+              "Hybrid RRF merged custom_own VectorDB hit & synthesized citation-grounded answer");
+
+        // 4. Test VectorDB Chunk Sync Feed (`GET /v1/export/chunks`)
+        CHECK(raw_http(19585, "GET", "/v1/export/chunks?since_id=0&limit=5", "", "", status, body) && status == 200,
+              "GET /v1/export/chunks streamed clean chunks for VectorDB sync");
+        CHECK(json::parse(body).get("chunks").as_array().size() >= 1,
+              "Exported non-empty passage chunks");
+
+        // 5. Test Startup API Key creation, Auth enforcement & MCP JSON-RPC 2.0 Server (`/mcp`)
+        auto created_key = node.api_keys().create_key("TestStartupAI", 60, 1000);
+        node.api_keys().set_require_auth(true);
+
+        CHECK(raw_http(19585, "POST", "/v1/search", "", "{\"query\":\"pruning\"}", status, body) && status == 401,
+              "Unauthenticated /v1/search rejected with 401 when API key auth enforced");
+
+        CHECK(raw_http(19585, "POST", "/mcp", created_key.key,
+                       "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
+                       "\"params\":{\"name\":\"mouse_web_search\",\"arguments\":{\"query\":\"CRC32 power failure\"}}}",
+                       status, body) && status == 200,
+              "Authenticated MCP tools/call (mouse_web_search) succeeded with Bearer mse_live_ key");
+        CHECK(body.find("AI Overview:") != std::string::npos &&
+              body.find("crash-test.org") != std::string::npos,
+              "MCP server returned grounded AI Overview & cited source URL");
+
+        node.stop_http();
+    }
+
+    mock_vectordb.stop();
+    std::filesystem::remove_all(tmp);
+    pass("Production Atomic WAL, Persistent Frontier, Hybrid VectorDB RRF, Startup API Keys & MCP");
+}
+
 } // namespace
 
 int main() {
-    std::cout << "Running Mouse v0.3 C++20 Search Engine Test Suite...\n";
+    std::cout << "Running Mouse v1.0 C++20 Web & AI Search Engine Test Suite...\n";
     test_tokenizer_and_query_syntax();
     test_proof_bloom_summary();
     test_mrl_qama_2bit_embeddings();
@@ -881,7 +1021,8 @@ int main() {
     test_smb_unc_and_smb2_wire_negotiation();
     test_captain_and_3_mini_spiders_squad();
     test_spider_modes_and_concurrent_zero_crash_stress();
-    std::cout << "All " << g_passed << "/16 test suites PASSED! (Process RSS: "
+    test_production_wal_persistent_frontier_ai_search_and_mcp();
+    std::cout << "All " << g_passed << "/17 test suites PASSED! (Process RSS: "
               << MouseNode::read_process_rss_mb() << " MB)\n";
     return 0;
 }

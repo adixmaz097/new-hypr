@@ -23,6 +23,8 @@ int main(int argc, char** argv) {
     uint16_t port = 8080;
     uint16_t proxy_port = 0;
     std::string admin_token;
+    std::string vectordb_url;
+    std::string llm_endpoint;
     std::string peer_id = "mouse-alpha";
     std::string data_dir = "data";
     std::string cli_query;
@@ -38,6 +40,10 @@ int main(int argc, char** argv) {
             proxy_port = static_cast<uint16_t>(std::stoi(argv[++i]));
         } else if (arg == "--admin-token" && i + 1 < argc) {
             admin_token = argv[++i];
+        } else if (arg == "--vectordb" && i + 1 < argc) {
+            vectordb_url = argv[++i];
+        } else if (arg == "--llm-endpoint" && i + 1 < argc) {
+            llm_endpoint = argv[++i];
         } else if (arg == "--bind" && i + 1 < argc) {
             bind_ip = argv[++i];
         } else if (arg == "--peer-id" && i + 1 < argc) {
@@ -135,6 +141,12 @@ int main(int argc, char** argv) {
     main_node.load_or_seed(mouse::SeedCorpus::alpha_docs());
     main_node.p2p().set_intranet_only(intranet_only);
     if (!admin_token.empty()) main_node.set_admin_token(admin_token);
+    if (!vectordb_url.empty() || !llm_endpoint.empty()) {
+        auto cfg = main_node.ai_engine().get_config();
+        if (!vectordb_url.empty()) cfg.vectordb_url = vectordb_url;
+        if (!llm_endpoint.empty()) cfg.llm_endpoint = llm_endpoint;
+        main_node.ai_engine().set_config(cfg);
+    }
 
     for (const auto& [url, anchor, rel, depth] : mouse::SeedCorpus::initial_frontier_urls()) {
         main_node.frontier().push_candidate(url, anchor, rel, depth);
@@ -155,8 +167,10 @@ int main(int argc, char** argv) {
     main_node.p2p().sync_manifests();
 
     std::cout << "================================================================\n"
-              << "  Mouse Search Engine v0.3 (C++20) — LIVE\n"
-              << "  Gateway UI & API : http://" << bind_ip << ":" << port << "\n"
+              << "  Mouse AI & Web Search Engine v1.0 (C++20) — LIVE\n"
+              << "  Google-Style UI  : http://" << bind_ip << ":" << port << "\n"
+              << "  Startup AI API   : POST /v1/search | /v1/answer | /v1/extract\n"
+              << "  MCP Agent Server : POST http://localhost:" << port << "/mcp\n"
               << "  OpenSearch XML   : http://localhost:" << port << "/opensearch.xml\n"
               << "  Local Peer ID    : " << peer_id << " (" << main_node.index().doc_count()
               << " docs, " << main_node.index().image_count() << " images)\n"

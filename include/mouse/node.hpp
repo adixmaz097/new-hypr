@@ -1,5 +1,6 @@
 #pragma once
 
+#include "mouse/ai_search.hpp"
 #include "mouse/bmp_index.hpp"
 #include "mouse/crawler.hpp"
 #include "mouse/file_indexer.hpp"
@@ -48,6 +49,8 @@ public:
     const BmpIndex& index() const { return index_; }
     MinervaP2PRouter& p2p() { return p2p_; }
     TresTreeFrontier& frontier() { return frontier_; }
+    AiWebSearchEngine& ai_engine() { return ai_engine_; }
+    ApiKeyManager& api_keys() { return api_keys_; }
 
     void set_admin_token(std::string token) {
         std::lock_guard<std::mutex> lk(admin_mu_);
@@ -55,13 +58,41 @@ public:
     }
 
     std::string snapshot_path() const { return data_dir_ + "/index.mouse"; }
+    std::string wal_path() const { return data_dir_ + "/wal.jsonl"; }
+    std::string frontier_path() const { return data_dir_ + "/frontier.mouse"; }
+    std::string apikeys_path() const { return data_dir_ + "/apikeys.json"; }
+    std::string ai_config_path() const { return data_dir_ + "/ai_config.json"; }
     std::string corpus_jsonl_path() const { return data_dir_ + "/corpus.jsonl"; }
 
     bool load_or_seed(const std::vector<Document>& seed_docs) {
+        frontier_.load_snapshot(frontier_path());
+        api_keys_.load(apikeys_path());
+        load_ai_config();
+
+        bool loaded_snap = false;
         if (std::filesystem::exists(snapshot_path()) && index_.load_snapshot_mmap(snapshot_path())) {
+            loaded_snap = true;
+        }
+
+        // Crash-recovery: replay any CRC32-verified WAL entries uncommitted before a power cut!
+        auto wal_docs = WalJournal::replay_verified(wal_path());
+        std::vector<Document> missing;
+        for (auto& wd : wal_docs) {
+            if (!index_.has_url(wd.url)) missing.push_back(std::move(wd));
+        }
+        if (!missing.empty()) {
+            index_.upsert_batch(missing);
+            loaded_snap = true;
+            recompute_polite_schedule(12.0, 2.5);
+            save_snapshot_safe();
+            return true;
+        }
+
+        if (loaded_snap) {
             recompute_polite_schedule(12.0, 2.5);
             return true;
         }
+
         if (!seed_docs.empty()) {
             index_.upsert_batch(seed_docs);
             recompute_polite_schedule(12.0, 2.5);
@@ -295,6 +326,7 @@ public:
                 } else {
                     Document saved;
                     index_.get_document(id, saved);
+                    append_wal_safe(saved);
                     if (!saved.is_spam) append_corpus_jsonl(saved);
                     float rel = saved.is_spam ? 0.05f : 0.78f;
 
@@ -448,6 +480,8 @@ private:
     MinervaP2PRouter p2p_;
     TresTreeFrontier frontier_;
     RobotsTxtCache robots_;
+    AiWebSearchEngine ai_engine_;
+    ApiKeyManager api_keys_;
     HttpServer server_;
 
     // HTTP Proxy Auto-Indexer state
@@ -470,9 +504,10 @@ private:
     std::string spider_mode_ = "single_4";
     std::deque<std::string> spider_logs_;
 
-    // Optional Admin Token lock, Snapshot writer lock, Schedule lock & JSONL dataset writer lock
+    // Optional Admin Token lock, Snapshot/WAL writer lock, Schedule lock & JSONL dataset writer lock
     mutable std::mutex admin_mu_;
     mutable std::mutex snap_mu_;
+    mutable std::mutex wal_mu_;
     mutable std::mutex sched_mu_;
     mutable std::mutex jsonl_mu_;
     std::string admin_token_;
@@ -486,11 +521,71 @@ private:
         if (spider_thread_.joinable()) {
             spider_thread_.join();
         }
+        frontier_.save_snapshot(frontier_path());
+    }
+
+    void append_wal_safe(const Document& d) {
+        std::lock_guard<std::mutex> wlk(wal_mu_);
+        WalJournal::append_document(wal_path(), d);
     }
 
     void save_snapshot_safe() {
         std::lock_guard<std::mutex> lk(snap_mu_);
-        index_.save_snapshot(snapshot_path());
+        if (index_.save_snapshot(snapshot_path())) {
+            std::lock_guard<std::mutex> wlk(wal_mu_);
+            WalJournal::clear(wal_path());
+        }
+        frontier_.save_snapshot(frontier_path());
+    }
+
+    void save_ai_config() const {
+        AiEngineConfig cfg = ai_engine_.get_config();
+        json::Value o = json::Object{};
+        o["vectordb_url"] = cfg.vectordb_url;
+        o["llm_endpoint"] = cfg.llm_endpoint;
+        o["llm_model"] = cfg.llm_model;
+        o["llm_api_key"] = cfg.llm_api_key;
+        o["rrf_k"] = static_cast<double>(cfg.rrf_k);
+        o["weight_lexical"] = static_cast<double>(cfg.weight_lexical);
+        o["weight_vectordb"] = static_cast<double>(cfg.weight_vectordb);
+        std::ofstream ofs(ai_config_path(), std::ios::binary | std::ios::trunc);
+        if (ofs) ofs << json::dumps(o);
+    }
+
+    void load_ai_config() {
+        std::ifstream ifs(ai_config_path(), std::ios::binary);
+        if (!ifs) return;
+        std::ostringstream ss;
+        ss << ifs.rdbuf();
+        try {
+            auto j = json::parse(ss.str());
+            AiEngineConfig cfg;
+            cfg.vectordb_url = j.get("vectordb_url").as_string("");
+            cfg.llm_endpoint = j.get("llm_endpoint").as_string("");
+            cfg.llm_model = j.get("llm_model").as_string("qwen2.5:7b");
+            cfg.llm_api_key = j.get("llm_api_key").as_string("");
+            cfg.rrf_k = static_cast<float>(j.get("rrf_k").as_double(60.0));
+            cfg.weight_lexical = static_cast<float>(j.get("weight_lexical").as_double(1.0));
+            cfg.weight_vectordb = static_cast<float>(j.get("weight_vectordb").as_double(1.15));
+            ai_engine_.set_config(cfg);
+        } catch (...) {}
+    }
+
+    static std::string extract_startup_api_key(const HttpRequest& req, const json::Value& body_json) {
+        auto ait = req.headers.find("authorization");
+        if (ait != req.headers.end() && ait->second.size() > 7 &&
+            (ait->second.rfind("Bearer ", 0) == 0 || ait->second.rfind("bearer ", 0) == 0)) {
+            return ait->second.substr(7);
+        }
+        auto xit = req.headers.find("x-api-key");
+        if (xit != req.headers.end() && !xit->second.empty()) return xit->second;
+        auto qit = req.query.find("api_key");
+        if (qit != req.query.end() && !qit->second.empty()) return qit->second;
+        if (body_json.is_object()) {
+            std::string bk = body_json.get("api_key").as_string("");
+            if (!bk.empty()) return bk;
+        }
+        return "";
     }
 
     void append_corpus_jsonl(const Document& d) {
@@ -903,6 +998,349 @@ private:
             return resp;
         }
 
+        // ====================================================================
+        // 6A. STARTUP AI WEB SEARCH API + HYBRID VECTORDB + MCP SERVER
+        //     Authenticated via `Authorization: Bearer mse_live_...` or `X-API-Key`
+        // ====================================================================
+        if (req.path == "/v1/search" || req.path == "/v1/answer" ||
+            req.path == "/v1/extract" || req.path == "/v1/export/chunks" || req.path == "/mcp") {
+            json::Value req_j = json::Object{};
+            if (!req.body.empty()) {
+                try { req_j = json::parse(req.body); } catch (...) {}
+            }
+            std::string provided_key = extract_startup_api_key(req, req_j);
+            int key_status = 200;
+            std::string key_err;
+            if (!api_keys_.verify_and_consume(provided_key, key_status, key_err)) {
+                resp.status = key_status;
+                resp.body = json::dumps(json::Object{{"ok", false}, {"error", key_err}});
+                return resp;
+            }
+
+            // (i) Live Incremental Chunk Stream for `custom_own` VectorDB Sync
+            if (req.method == "GET" && req.path == "/v1/export/chunks") {
+                DocId since_id = 0;
+                size_t limit = 100;
+                auto sit = req.query.find("since_id");
+                if (sit != req.query.end()) {
+                    try { since_id = static_cast<DocId>(std::stoul(sit->second)); } catch (...) {}
+                }
+                auto lit = req.query.find("limit");
+                if (lit != req.query.end()) {
+                    try { limit = std::clamp<size_t>(std::stoul(lit->second), 1, 500); } catch (...) {}
+                }
+
+                auto docs = index_.snapshot_documents();
+                json::Array chunks_arr;
+                DocId next_id = since_id;
+                size_t docs_emitted = 0;
+                for (size_t i = since_id; i < docs.size() && docs_emitted < limit; ++i) {
+                    const auto& d = docs[i];
+                    next_id = d.id + 1;
+                    if (d.is_spam) continue;
+                    auto chs = PassageChunker::chunk_document(d, {}, 1050);
+                    for (const auto& ch : chs) {
+                        json::Value co = json::Object{};
+                        co["chunk_id"] = ch.chunk_id;
+                        co["doc_id"] = static_cast<int64_t>(ch.doc_id);
+                        co["chunk_index"] = static_cast<int64_t>(ch.chunk_index);
+                        co["url"] = ch.url;
+                        co["host"] = ch.host;
+                        co["title"] = ch.title;
+                        co["lang"] = ch.lang;
+                        co["filetype"] = ch.filetype;
+                        co["content"] = ch.content;
+                        co["tokens"] = static_cast<int64_t>(ch.token_estimate);
+                        chunks_arr.push_back(std::move(co));
+                    }
+                    ++docs_emitted;
+                }
+                json::Value out = json::Object{};
+                out["ok"] = true;
+                out["since_id"] = static_cast<int64_t>(since_id);
+                out["next_since_id"] = static_cast<int64_t>(next_id);
+                out["total_docs"] = static_cast<int64_t>(docs.size());
+                out["chunks"] = std::move(chunks_arr);
+                resp.body = json::dumps(out);
+                return resp;
+            }
+
+            // (ii) POST /v1/extract — Clean Ad-Free Markdown URL Extractor (Firecrawl / Jina style)
+            if (req.method == "POST" && req.path == "/v1/extract") {
+                std::vector<std::string> urls;
+                std::string single = req_j.get("url").as_string("");
+                if (!single.empty()) urls.push_back(single);
+                const auto& uarr = req_j.get("urls");
+                if (uarr.is_array()) {
+                    for (const auto& it : uarr.as_array()) {
+                        std::string u = it.as_string("");
+                        if (!u.empty() && urls.size() < 10) urls.push_back(std::move(u));
+                    }
+                }
+                bool auto_index = req_j.get("auto_index").as_bool(true);
+
+                json::Array results;
+                bool indexed_any = false;
+                for (const auto& u : urls) {
+                    json::Value item = json::Object{};
+                    item["url"] = u;
+                    if (!robots_.check_url(u)) {
+                        item["ok"] = false;
+                        item["error"] = "Blocked by robots.txt";
+                        results.push_back(std::move(item));
+                        continue;
+                    }
+                    std::string raw_bytes, ferr;
+                    if (!WebExtractor::fetch_url(u, raw_bytes, ferr)) {
+                        item["ok"] = false;
+                        item["error"] = ferr;
+                        results.push_back(std::move(item));
+                        continue;
+                    }
+
+                    Document d;
+                    std::string ext = FileIndexer::extension_of(u);
+                    if (ext == "pdf" || ext == "docx" || ext == "xlsx" || ext == "pptx" || ext == "odt" || ext == "epub") {
+                        FileIndexer::parse_file_bytes(raw_bytes, ext, u, u, TextProcessor::extract_host(u), d);
+                    } else {
+                        auto parsed = WebExtractor::parse_html(raw_bytes, u);
+                        d.url = u;
+                        d.host = TextProcessor::extract_host(u);
+                        d.title = parsed.title;
+                        d.body = parsed.clean_text;
+                        for (const auto& [lu, _] : parsed.outlinks) d.outlinks.push_back(lu);
+                    }
+
+                    if (auto_index && !d.body.empty()) {
+                        bool dup = false;
+                        DocId nid = index_.upsert_document(d, true, &dup);
+                        if (!dup) {
+                            Document saved;
+                            if (index_.get_document(nid, saved)) {
+                                append_wal_safe(saved);
+                                if (!saved.is_spam) append_corpus_jsonl(saved);
+                            }
+                            indexed_any = true;
+                        }
+                    }
+
+                    std::string md = "# " + (d.title.empty() ? u : d.title) + "\nSource: " + u + "\n\n" + d.body;
+                    item["ok"] = true;
+                    item["title"] = d.title;
+                    item["markdown"] = md;
+                    item["content"] = d.body;
+                    item["tokens"] = static_cast<int64_t>((d.body.size() + 3) / 4);
+                    results.push_back(std::move(item));
+                }
+                if (indexed_any) {
+                    recompute_polite_schedule();
+                    save_snapshot_safe();
+                }
+
+                resp.body = json::dumps(json::Object{{"ok", true}, {"results", std::move(results)}});
+                return resp;
+            }
+
+            // (iii) POST /v1/search & POST /v1/answer — Startup AI Web Search + Citations API
+            if ((req.method == "POST" || req.method == "GET") &&
+                (req.path == "/v1/search" || req.path == "/v1/answer")) {
+                std::string q_str = req_j.get("query").as_string(req_j.get("q").as_string(""));
+                if (q_str.empty()) {
+                    auto qit = req.query.find("q");
+                    if (qit != req.query.end()) q_str = qit->second;
+                }
+                size_t max_results = static_cast<size_t>(std::clamp<int64_t>(
+                    req_j.get("max_results").as_int(req_j.get("top_k").as_int(6)), 1, 20));
+                bool include_answer = (req.path == "/v1/answer") || req_j.get("include_answer").as_bool(true);
+
+                // Optional on-demand live URL ingestion (`live_urls`: [...]) so index self-grows!
+                const auto& live_urls = req_j.get("live_urls");
+                if (live_urls.is_array()) {
+                    bool grew = false;
+                    for (const auto& lu_v : live_urls.as_array()) {
+                        std::string lu = lu_v.as_string("");
+                        if (lu.empty() || index_.has_url(lu) || !robots_.check_url(lu)) continue;
+                        std::string html, ferr;
+                        if (WebExtractor::fetch_url(lu, html, ferr)) {
+                            auto parsed = WebExtractor::parse_html(html, lu);
+                            if (!parsed.clean_text.empty()) {
+                                Document nd;
+                                nd.url = lu;
+                                nd.title = parsed.title;
+                                nd.body = parsed.clean_text;
+                                bool dup = false;
+                                DocId id = index_.upsert_document(nd, true, &dup);
+                                if (!dup) {
+                                    Document saved;
+                                    if (index_.get_document(id, saved)) {
+                                        append_wal_safe(saved);
+                                        if (!saved.is_spam) append_corpus_jsonl(saved);
+                                    }
+                                    grew = true;
+                                }
+                            }
+                        }
+                    }
+                    if (grew) save_snapshot_safe();
+                }
+
+                QuerySpec spec = TextProcessor::parse_query(q_str);
+                spec.top_k = max_results;
+                spec.use_semantic = req_j.get("use_semantic").as_bool(true);
+                spec.use_p2p = req_j.get("use_p2p").as_bool(true);
+                spec.filter_spam = req_j.get("filter_spam").as_bool(true);
+
+                auto ai_res = ai_engine_.search_and_synthesize(index_, p2p_, spec, max_results, include_answer);
+
+                json::Array results_arr;
+                for (size_t i = 0; i < ai_res.top_chunks.size(); ++i) {
+                    const auto& ch = ai_res.top_chunks[i];
+                    json::Value ro = json::Object{};
+                    ro["citation"] = static_cast<int64_t>(i + 1);
+                    ro["chunk_id"] = ch.chunk_id;
+                    ro["doc_id"] = static_cast<int64_t>(ch.doc_id);
+                    ro["title"] = ch.title;
+                    ro["url"] = ch.url;
+                    ro["host"] = ch.host;
+                    ro["lang"] = ch.lang;
+                    ro["filetype"] = ch.filetype;
+                    ro["content"] = ch.content;
+                    ro["markdown"] = ch.markdown;
+                    ro["tokens"] = static_cast<int64_t>(ch.token_estimate);
+                    ro["score"] = ch.relevance_score;
+                    ro["rrf_score"] = ch.rrf_score;
+                    results_arr.push_back(std::move(ro));
+                }
+
+                json::Value out = json::Object{};
+                out["ok"] = true;
+                out["engine"] = "Mouse AI Search v1.0";
+                out["query"] = q_str;
+                out["answer_mode"] = ai_res.mode;
+                out["vectordb_hybrid_active"] = ai_res.vectordb_used;
+                out["vectordb_hits_merged"] = static_cast<int64_t>(ai_res.vectordb_hits);
+                out["latency_ms"] = ai_res.synthesis_ms;
+                if (include_answer) out["answer"] = ai_res.answer;
+                out["results"] = std::move(results_arr);
+                resp.body = json::dumps(out);
+                return resp;
+            }
+
+            // (iv) POST /mcp — Model Context Protocol (JSON-RPC 2.0) Server for Cursor / Claude / AI Agents!
+            if (req.method == "POST" && req.path == "/mcp") {
+                std::string rpc_method = req_j.get("method").as_string("");
+                json::Value rpc_id = req_j.get("id");
+                json::Value rpc_out = json::Object{};
+                rpc_out["jsonrpc"] = "2.0";
+                rpc_out["id"] = rpc_id;
+
+                if (rpc_method == "initialize") {
+                    rpc_out["result"] = json::Object{
+                        {"protocolVersion", "2024-11-05"},
+                        {"serverInfo", json::Object{{"name", "mouse-ai-search"}, {"version", "1.0.0"}}},
+                        {"capabilities", json::Object{{"tools", json::Object{}}}}
+                    };
+                } else if (rpc_method == "tools/list") {
+                    json::Value t1 = json::Object{
+                        {"name", "mouse_web_search"},
+                        {"description", "Hybrid BMP + VectorDB AI Web Search returning grounded answer & clean Markdown chunks"},
+                        {"inputSchema", json::Object{
+                            {"type", "object"},
+                            {"properties", json::Object{
+                                {"query", json::Object{{"type", "string"}}},
+                                {"max_results", json::Object{{"type", "integer"}}}
+                            }},
+                            {"required", json::Array{"query"}}
+                        }}
+                    };
+                    json::Value t2 = json::Object{
+                        {"name", "mouse_extract_url"},
+                        {"description", "Fetch and extract clean ad-free Markdown from any HTTP/HTTPS URL or PDF"},
+                        {"inputSchema", json::Object{
+                            {"type", "object"},
+                            {"properties", json::Object{{"url", json::Object{{"type", "string"}}}}},
+                            {"required", json::Array{"url"}}
+                        }}
+                    };
+                    rpc_out["result"] = json::Object{{"tools", json::Array{std::move(t1), std::move(t2)}}};
+                } else if (rpc_method == "tools/call") {
+                    const auto& params = req_j.get("params");
+                    std::string tname = params.get("name").as_string("");
+                    const auto& args = params.get("arguments");
+                    std::string text_res;
+
+                    if (tname == "mouse_web_search") {
+                        std::string q = args.get("query").as_string("");
+                        size_t mr = static_cast<size_t>(std::clamp<int64_t>(args.get("max_results").as_int(5), 1, 12));
+                        QuerySpec spec = TextProcessor::parse_query(q);
+                        spec.top_k = mr;
+                        auto ar = ai_engine_.search_and_synthesize(index_, p2p_, spec, mr, true);
+                        std::ostringstream oss;
+                        oss << "AI Overview:\n" << ar.answer << "\n\nSources:\n";
+                        for (size_t i = 0; i < ar.top_chunks.size(); ++i) {
+                            oss << "[" << (i + 1) << "] " << ar.top_chunks[i].title
+                                << " (" << ar.top_chunks[i].url << ")\n"
+                                << ar.top_chunks[i].content << "\n\n";
+                        }
+                        text_res = oss.str();
+                    } else if (tname == "mouse_extract_url") {
+                        std::string u = args.get("url").as_string("");
+                        std::string html, ferr;
+                        if (WebExtractor::fetch_url(u, html, ferr)) {
+                            auto p = WebExtractor::parse_html(html, u);
+                            text_res = "# " + p.title + "\nSource: " + u + "\n\n" + p.clean_text;
+                        } else {
+                            text_res = "Error fetching URL: " + ferr;
+                        }
+                    } else {
+                        text_res = "Unknown MCP tool: " + tname;
+                    }
+
+                    rpc_out["result"] = json::Object{
+                        {"content", json::Array{json::Object{{"type", "text"}, {"text", text_res}}}}
+                    };
+                } else {
+                    rpc_out["result"] = json::Object{};
+                }
+                resp.body = json::dumps(rpc_out);
+                return resp;
+            }
+        }
+
+        // Read-only AI Config & Startup API Key list for Dashboard
+        if (req.method == "GET" && req.path == "/api/ai/config") {
+            auto cfg = ai_engine_.get_config();
+            json::Value out = json::Object{};
+            out["vectordb_url"] = cfg.vectordb_url;
+            out["llm_endpoint"] = cfg.llm_endpoint;
+            out["llm_model"] = cfg.llm_model;
+            out["has_llm_key"] = !cfg.llm_api_key.empty();
+            out["rrf_k"] = static_cast<double>(cfg.rrf_k);
+            out["weight_lexical"] = static_cast<double>(cfg.weight_lexical);
+            out["weight_vectordb"] = static_cast<double>(cfg.weight_vectordb);
+            resp.body = json::dumps(out);
+            return resp;
+        }
+
+        if (req.method == "GET" && req.path == "/api/apikeys") {
+            json::Array arr;
+            for (const auto& k : api_keys_.list_keys()) {
+                json::Value ko = json::Object{};
+                ko["key"] = k.key;
+                ko["startup_name"] = k.startup_name;
+                ko["rpm_limit"] = static_cast<int64_t>(k.rpm_limit);
+                ko["quota_limit"] = static_cast<int64_t>(k.quota_limit);
+                ko["requests_used"] = static_cast<int64_t>(k.requests_used);
+                ko["active"] = k.active;
+                arr.push_back(std::move(ko));
+            }
+            resp.body = json::dumps(json::Object{
+                {"require_auth", api_keys_.require_auth()},
+                {"keys", std::move(arr)}
+            });
+            return resp;
+        }
+
         // Enforce optional Admin Token lock on mutating admin routes below
         if (req.method == "POST" && req.path != "/p2p/query" && req.path != "/p2p/images") {
             if (!check_admin_authorized(req)) {
@@ -910,6 +1348,54 @@ private:
                 resp.body = "{\"ok\":false,\"error\":\"Admin token required (X-Mouse-Token)\"}";
                 return resp;
             }
+        }
+
+        if (req.method == "POST" && req.path == "/api/ai/config") {
+            auto j = json::parse(req.body);
+            AiEngineConfig cfg = ai_engine_.get_config();
+            cfg.vectordb_url = j.get("vectordb_url").as_string(cfg.vectordb_url);
+            cfg.llm_endpoint = j.get("llm_endpoint").as_string(cfg.llm_endpoint);
+            cfg.llm_model = j.get("llm_model").as_string(cfg.llm_model);
+            if (!j.get("llm_api_key").is_null()) {
+                std::string nk = j.get("llm_api_key").as_string("");
+                if (nk != "***keep***") cfg.llm_api_key = nk;
+            }
+            cfg.weight_lexical = static_cast<float>(j.get("weight_lexical").as_double(cfg.weight_lexical));
+            cfg.weight_vectordb = static_cast<float>(j.get("weight_vectordb").as_double(cfg.weight_vectordb));
+            ai_engine_.set_config(cfg);
+            save_ai_config();
+            resp.body = "{\"ok\":true}";
+            return resp;
+        }
+
+        if (req.method == "POST" && req.path == "/api/apikeys") {
+            auto j = json::parse(req.body);
+            std::string action = j.get("action").as_string("create");
+            if (action == "set_require_auth") {
+                api_keys_.set_require_auth(j.get("require_auth").as_bool(false));
+                api_keys_.save(apikeys_path());
+                resp.body = json::dumps(json::Object{{"ok", true}, {"require_auth", api_keys_.require_auth()}});
+                return resp;
+            }
+            if (action == "revoke") {
+                bool ok = api_keys_.revoke_key(j.get("key").as_string(""));
+                api_keys_.save(apikeys_path());
+                resp.body = json::dumps(json::Object{{"ok", ok}});
+                return resp;
+            }
+            auto created = api_keys_.create_key(
+                j.get("startup_name").as_string("Startup App"),
+                static_cast<uint32_t>(j.get("rpm_limit").as_int(120)),
+                static_cast<uint64_t>(j.get("quota_limit").as_int(100000)));
+            api_keys_.save(apikeys_path());
+            resp.body = json::dumps(json::Object{
+                {"ok", true},
+                {"key", created.key},
+                {"startup_name", created.startup_name},
+                {"rpm_limit", static_cast<int64_t>(created.rpm_limit)},
+                {"quota_limit", static_cast<int64_t>(created.quota_limit)}
+            });
+            return resp;
         }
 
         if (req.method == "POST" && req.path == "/api/spider/start") {
@@ -1097,6 +1583,7 @@ private:
                         ++q_added;
                     }
                 }
+                frontier_.save_snapshot(frontier_path());
                 out["ok"] = true;
                 out["queued_urls"] = static_cast<int64_t>(q_added);
                 resp.body = json::dumps(out);
