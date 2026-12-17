@@ -358,14 +358,17 @@
     <section id="tab-crawler" class="tab-pane">
       <div class="grid-2">
         <div class="card">
-          <h3>Autonomous Background Spider (TRES + <code>robots.txt</code> + SimHash)</h3>
-          <p class="sub">Multi-page background crawler thread respecting RFC 9309 <code>robots.txt</code>, Crawl-delay, and 64-bit SimHash near-duplicate filtering.</p>
+          <h3>Captain + Mini-Spiders Squad (TRES + <code>robots.txt</code> + 100-Page Batch)</h3>
+          <p class="sub">Each Captain claims a domain and leads <strong>3 Mini-Spiders</strong> with polite staggered pauses + 100-page batch commits.</p>
           <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
             <label style="font-size:12px;color:var(--muted);">Max pages:</label>
-            <input id="spider-max" type="number" value="50" min="1" max="100000" style="width:92px;" />
+            <input id="spider-max" type="number" value="500" min="1" max="100000" style="width:88px;" />
+            <label style="font-size:12px;color:var(--muted);">Captains:</label>
+            <input id="spider-captains" type="number" value="5" min="1" max="12" style="width:56px;" />
+            <label style="font-size:12px;color:var(--muted);">Mini/Capt:</label>
+            <input id="spider-minis" type="number" value="3" min="0" max="6" style="width:54px;" />
             <button class="btn" onclick="startSpider()">Start Spider</button>
             <button class="btn-danger" onclick="stopSpider()">Stop</button>
-            <button class="btn-secondary" onclick="popFrontier()">Pop TRES Batch</button>
           </div>
           <div id="spider-stats" style="font-size:12px;color:var(--green);margin-bottom:8px;"></div>
           <div id="spider-logs" class="log-box">Spider idle — click Start Spider to crawl queued frontier URLs.</div>
@@ -797,11 +800,13 @@
     }
 
     async function startSpider() {
-      const maxPages = Number(document.getElementById('spider-max').value) || 4;
+      const maxPages = Number(document.getElementById('spider-max').value) || 50;
+      const captains = Number(document.getElementById('spider-captains').value) || 5;
+      const minis = Number(document.getElementById('spider-minis').value);
       const res = await fetch('/api/spider/start', {
         method: 'POST',
         headers: apiHeaders({'Content-Type': 'application/json'}),
-        body: JSON.stringify({ max_pages: maxPages, max_per_leaf: 2 })
+        body: JSON.stringify({ max_pages: maxPages, captains, minis: isNaN(minis) ? 3 : minis })
       });
       if (res.status === 401) { alert('Admin token required — unlock in Engine tab.'); return; }
       loadSpiderStatus();
@@ -825,8 +830,11 @@
     async function loadSpiderStatus() {
       const res = await fetch('/api/spider/status');
       const d = await res.json();
+      const cap = d.captains || 5;
+      const min = (d.minis_per_captain !== undefined) ? d.minis_per_captain : 3;
+      const maxPool = cap * (1 + min);
       document.getElementById('spider-stats').textContent =
-        `Status: ${d.running ? 'RUNNING' : 'IDLE'} | Pages Indexed: ${d.pages_indexed} | robots.txt Blocked: ${d.robots_blocked} | Frontier Queued: ${d.frontier_queued}`;
+        `Status: ${d.running ? 'RUNNING' : 'IDLE'} (${d.active_workers||0}/${maxPool} Spiders [${cap} Capt × (1+${min} Mini)]) | Pages Indexed: ${d.pages_indexed} | robots.txt: ${d.robots_blocked} | Frontier: ${d.frontier_queued}`;
       if (d.logs && d.logs.length) {
         document.getElementById('spider-logs').textContent = d.logs.join('\n');
       }

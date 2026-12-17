@@ -648,6 +648,56 @@ void test_smb_unc_and_smb2_wire_negotiation() {
     pass("SMB / Windows UNC Intranet Share parser & native TCP SMB2 wire handshake");
 }
 
+void test_captain_and_3_mini_spiders_squad() {
+    HttpServer mock_site;
+    bool started = mock_site.start_background("127.0.0.1", 19580, [](const HttpRequest& req) {
+        HttpResponse r;
+        r.content_type = "text/html; charset=utf-8";
+        if (req.path == "/robots.txt") {
+            r.content_type = "text/plain";
+            r.body = "User-agent: *\nAllow: /\n";
+            return r;
+        }
+        if (req.path == "/hub") {
+            r.body = "<html><head><title>Captain Hub Article</title></head><body>"
+                     "Main distributed search hub page with unique architectural content for spider squad."
+                     "<a href='/sub1'>Sub 1</a><a href='/sub2'>Sub 2</a>"
+                     "<a href='/sub3'>Sub 3</a><a href='/sub4'>Sub 4</a>"
+                     "</body></html>";
+            return r;
+        }
+        std::string slug = req.path.substr(1);
+        r.body = "<html><head><title>Mini Spider Page " + slug + "</title></head><body>"
+                 "Distinct technical tutorial section " + slug + " explaining algorithm details for " + slug +
+                 " with unique identifier token_" + slug + "_xyz.</body></html>";
+        return r;
+    });
+    CHECK(started, "Started mock website on 19580 for Captain + 3 Mini-Spiders test");
+
+    std::string tmp = "/tmp/mouse_squad_test";
+    std::filesystem::remove_all(tmp);
+    {
+        MouseNode node("squad-test", "Squad Crawler", tmp);
+        node.frontier().push_candidate("http://127.0.0.1:19580/hub", "hub seed", 0.95f, 0);
+        node.start_spider(/*max_pages=*/5, /*num_captains=*/2, /*minis_per_captain=*/3);
+
+        // Wait up to 6s for Captain + 3 Mini-Spiders to finish all 5 pages
+        for (int i = 0; i < 60 && node.index().doc_count() < 5; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        node.stop_spider();
+
+        CHECK(node.index().doc_count() == 5, "Captain + 3 Mini-Spiders crawled hub + 4 subpages");
+        auto hits = node.index().search(TextProcessor::parse_query("token_sub3_xyz"));
+        CHECK(!hits.empty(), "Batch Tokri flush made Mini-Spider crawled page searchable");
+        CHECK(std::filesystem::exists(tmp + "/corpus.jsonl"), "Crawled pages exported to corpus.jsonl");
+    }
+
+    mock_site.stop();
+    std::filesystem::remove_all(tmp);
+    pass("Captain + 3 Mini-Spiders Squad Pool & 100-Page Batch Tokri Indexer");
+}
+
 } // namespace
 
 int main() {
@@ -666,7 +716,8 @@ int main() {
     test_compressed_flatedecode_pdf_and_docx_xlsx();
     test_live_ftp_intranet_crawler();
     test_smb_unc_and_smb2_wire_negotiation();
-    std::cout << "All " << g_passed << "/14 test suites PASSED! (Process RSS: "
+    test_captain_and_3_mini_spiders_squad();
+    std::cout << "All " << g_passed << "/15 test suites PASSED! (Process RSS: "
               << MouseNode::read_process_rss_mb() << " MB)\n";
     return 0;
 }

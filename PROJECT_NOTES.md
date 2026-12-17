@@ -273,5 +273,10 @@ MRL code (public): https://github.com/RAIVNLab/MRL
      - Multi-stage Alpine `Dockerfile` (~10 MB image vs ~700 MB JVM/Solr image) + 3-node `docker-compose.yml` (`mem_limit: 128m`).
      - Hardened Linux `systemd` service (`packaging/mouse.service` + `install-linux-service.sh`).
      - Zero-dependency Windows Background Service / Scheduled Task installer (`packaging/install-windows-service.ps1` + `uninstall-windows-service.ps1`).
+  5. **Hierarchical `Captain + 3 Mini-Spiders` Squad Pool + 100-Page Batch ("Tokri") Indexer (`include/mouse/node.hpp`, `crawler.hpp`, `bmp_index.hpp` — `15/15` tests passing):**
+     - Up to `num_captains` (default `5`) Domain Squads, each led by `1 Captain + 3 Mini-Spiders` (`4` polite staggered spiders per domain, `20` total workers — right inside Airtel Xstream Wi-Fi's safe NAT/airtime zone).
+     - Captain claims unclaimed domains via `TresTreeFrontier::pop_unclaimed_host`, refills via `pop_for_host`, and feeds newly discovered same-domain links directly into its squad's `team_queue` while pushing cross-domain links to the global frontier.
+     - Deferred batch rebuild (`rebuild_now = false` + `flush_rebuild()` every `100` pages + automatic `corpus.jsonl` export) eliminates index-rebuild slowdown on 30K–100K+ page overnight crawls.
+
 
 

@@ -107,40 +107,107 @@ public:
         proxy_server_.stop();
     }
 
-    // Autonomous Background Multi-Page Spider (TRES Frontier + robots.txt + SimHash dedup + PageRank)
-    void start_spider(size_t max_pages = 6, size_t max_per_leaf = 2) {
+    // Hierarchical Multi-Threaded Spider:
+    //   `num_captains` Domain Squads, each led by 1 Captain + `minis_per_captain` Mini-Spiders!
+    //   - At most 1 Squad (`1 + minis_per_captain` polite staggered workers) crawls a single domain at once
+    //   - Captain feeds discovered same-domain links directly to its 3 Mini-Spiders' local queue
+    //   - 100-page "Tokri" Batch Indexing keeps crawl speed fast even at 50,000+ pages!
+    void start_spider(size_t max_pages = 50, size_t num_captains = 5, size_t minis_per_captain = 3) {
         stop_spider();
+        num_captains = std::clamp<size_t>(num_captains, 1, 12);
+        minis_per_captain = std::clamp<size_t>(minis_per_captain, 0, 6);
+
+        spider_captains_.store(static_cast<uint32_t>(num_captains));
+        spider_minis_.store(static_cast<uint32_t>(minis_per_captain));
+        spider_active_workers_.store(0);
         spider_running_.store(true);
-        spider_thread_ = std::thread([this, max_pages, max_per_leaf]() {
-            size_t crawled = 0;
-            while (spider_running_.load() && crawled < max_pages) {
-                auto batch = frontier_.pop_best_batch(1, max_per_leaf);
-                if (batch.empty()) {
-                    append_spider_log("Frontier empty — background spider idle.");
-                    break;
+
+        spider_thread_ = std::thread([this, max_pages, num_captains, minis_per_captain]() {
+            struct DomainSquad {
+                std::mutex mu;
+                std::string assigned_host;
+                std::deque<FrontierCandidate> team_queue;
+            };
+
+            std::mutex coord_mu;
+            std::unordered_set<std::string> claimed_hosts;
+            std::atomic<size_t> total_crawled{0};
+            std::atomic<size_t> pending_unflushed{0};
+            std::mutex flush_mu;
+
+            auto flush_tokri = [&](bool force) {
+                std::lock_guard<std::mutex> flk(flush_mu);
+                size_t pend = pending_unflushed.load();
+                if (pend == 0 || (!force && pend < 100)) return;
+                pending_unflushed.store(0);
+                index_.flush_rebuild();
+                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
+                index_.save_snapshot(snapshot_path());
+            };
+
+            // Refill current host or claim a fresh unclaimed host from global TRES frontier
+            auto claim_domain_for_squad = [&](DomainSquad& sq) -> bool {
+                std::string cur_host;
+                {
+                    std::lock_guard<std::mutex> slk(sq.mu);
+                    cur_host = sq.assigned_host;
                 }
-                const auto& cand = batch.front();
-                double delay_sec = 0.2;
+                if (!cur_host.empty()) {
+                    auto more = frontier_.pop_for_host(cur_host, 16);
+                    if (!more.empty()) {
+                        std::lock_guard<std::mutex> slk(sq.mu);
+                        for (auto& c : more) sq.team_queue.push_back(std::move(c));
+                        return true;
+                    }
+                    // Current host has no more queued URLs — release it
+                    std::lock_guard<std::mutex> clk(coord_mu);
+                    claimed_hosts.erase(cur_host);
+                    std::lock_guard<std::mutex> slk(sq.mu);
+                    sq.assigned_host.clear();
+                }
+
+                std::lock_guard<std::mutex> clk(coord_mu);
+                std::string picked_host;
+                auto batch = frontier_.pop_unclaimed_host(claimed_hosts, 16, picked_host);
+                if (batch.empty() || picked_host.empty()) return false;
+
+                claimed_hosts.insert(picked_host);
+                std::lock_guard<std::mutex> slk(sq.mu);
+                sq.assigned_host = std::move(picked_host);
+                for (auto& c : batch) sq.team_queue.push_back(std::move(c));
+                return true;
+            };
+
+            auto process_one_candidate = [&](DomainSquad& sq,
+                                             size_t squad_id,
+                                             size_t role_id, // 0 = Captain, 1..N = Mini
+                                             const FrontierCandidate& cand) {
+                std::string badge = (role_id == 0)
+                    ? ("[Captain#" + std::to_string(squad_id + 1) + "]")
+                    : ("[Mini#" + std::to_string(squad_id + 1) + "." + std::to_string(role_id) + "]");
+
+                double delay_sec = 0.35;
                 if (!robots_.check_url(cand.url, &delay_sec)) {
                     ++spider_robots_blocked_;
-                    append_spider_log("[robots.txt DISALLOW] Skipped " + cand.url);
-                    continue;
+                    append_spider_log(badge + " [robots.txt SKIP] " + cand.url);
+                    return;
                 }
 
                 std::string html, err;
                 if (!WebExtractor::fetch_url(cand.url, html, err)) {
-                    append_spider_log("[FETCH SKIP] " + cand.url + " (" + err + ")");
-                    continue;
+                    append_spider_log(badge + " [FETCH SKIP] " + cand.url + " (" + err + ")");
+                    return;
                 }
 
                 WebExtractor::ParsedPage parsed;
                 Document d;
                 std::string uext = FileIndexer::extension_of(cand.url);
-                if (uext == "pdf" || uext == "docx" || uext == "xlsx" || uext == "pptx" || uext == "odt" || uext == "epub") {
+                if (uext == "pdf" || uext == "docx" || uext == "xlsx" ||
+                    uext == "pptx" || uext == "odt" || uext == "epub") {
                     if (!FileIndexer::parse_file_bytes(html, uext, cand.url, cand.url,
                                                        TextProcessor::extract_host(cand.url), d)) {
-                        append_spider_log("[PARSE SKIP] " + cand.url);
-                        continue;
+                        append_spider_log(badge + " [PARSE SKIP] " + cand.url);
+                        return;
                     }
                 } else {
                     parsed = WebExtractor::parse_html(html, cand.url);
@@ -153,42 +220,127 @@ public:
                     d.change_rate = 0.3f;
                 }
 
+                size_t cur_slot = total_crawled.fetch_add(1);
+                if (cur_slot >= max_pages) return;
+
                 bool dup = false;
-                DocId id = index_.upsert_document(d, true, &dup);
+                // Deferred rebuild (false) -> 100-page Batch Tokri keeps 50K+ crawls ultra-fast!
+                DocId id = index_.upsert_document(d, /*rebuild_now=*/false, &dup);
                 if (dup) {
-                    append_spider_log("[SIMHASH DEDUP] Skipped duplicate mirror " + cand.url);
+                    append_spider_log(badge + " [SIMHASH DEDUP] " + cand.url);
                 } else {
                     Document saved;
                     index_.get_document(id, saved);
                     if (!saved.is_spam) append_corpus_jsonl(saved);
                     float rel = saved.is_spam ? 0.05f : 0.78f;
-                    size_t new_links = 0;
+
+                    size_t same_host_fed = 0;
+                    size_t ext_links_fed = 0;
                     for (const auto& [lu, anchor] : parsed.outlinks) {
-                        if (new_links < 40 && frontier_.push_candidate(lu, anchor, rel, cand.depth + 1)) {
-                            ++new_links;
+                        if (same_host_fed + ext_links_fed >= 45) break;
+                        std::string lhost = TextProcessor::extract_host(lu);
+                        // Captain & team feed same-host links directly to Mini-Spiders' squad queue!
+                        if (lhost == cand.host && same_host_fed < 24) {
+                            bool pushed_local = false;
+                            {
+                                std::lock_guard<std::mutex> slk(sq.mu);
+                                if (sq.assigned_host == lhost && sq.team_queue.size() < 48) {
+                                    if (frontier_.mark_seen(lu)) {
+                                        FrontierCandidate fc;
+                                        fc.url = lu;
+                                        fc.host = lhost;
+                                        fc.anchor_text = anchor;
+                                        fc.depth = cand.depth + 1;
+                                        fc.estimated_reward = rel;
+                                        sq.team_queue.push_back(std::move(fc));
+                                        pushed_local = true;
+                                        ++same_host_fed;
+                                    }
+                                }
+                            }
+                            if (!pushed_local && frontier_.push_candidate(lu, anchor, rel, cand.depth + 1)) {
+                                ++same_host_fed;
+                            }
+                        } else if (frontier_.push_candidate(lu, anchor, rel, cand.depth + 1)) {
+                            ++ext_links_fed;
                         }
                     }
+
                     ++spider_pages_indexed_;
-                    append_spider_log("[INDEXED #" + std::to_string(id) + "] " + saved.title +
-                                      " (+" + std::to_string(new_links) + " links, +" +
-                                      std::to_string(parsed.images.size()) + " imgs)");
+                    if (pending_unflushed.fetch_add(1) + 1 >= 100) {
+                        flush_tokri(false);
+                    }
+                    append_spider_log(badge + " [INDEXED #" + std::to_string(id) + "] " + saved.title +
+                                      " (+" + std::to_string(same_host_fed) + " team, +" +
+                                      std::to_string(ext_links_fed) + " ext)");
                 }
 
-                ++crawled;
-                if (crawled % 20 == 0) {
-                    recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                    index_.save_snapshot(snapshot_path());
+                // Polite "ruk-ruk kar" breathing pause per spider (default >= 350ms)
+                int polite_ms = static_cast<int>(std::clamp(delay_sec * 1000.0, 350.0, 1500.0));
+                for (int elapsed = 0; elapsed < polite_ms && spider_running_.load(); elapsed += 50) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
                 }
+            };
 
-                int sleep_ms = static_cast<int>(std::clamp(delay_sec * 1000.0, 80.0, 1200.0));
-                for (int elapsed = 0; elapsed < sleep_ms && spider_running_.load(); elapsed += 40) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            std::vector<std::unique_ptr<DomainSquad>> squads(num_captains);
+            for (size_t s = 0; s < num_captains; ++s) squads[s] = std::make_unique<DomainSquad>();
+
+            std::vector<std::thread> all_threads;
+            all_threads.reserve(num_captains * (1 + minis_per_captain));
+
+            for (size_t s = 0; s < num_captains; ++s) {
+                for (size_t r = 0; r < 1 + minis_per_captain; ++r) {
+                    all_threads.emplace_back([&, s, r]() {
+                        // Stagger startup so Captain & its 3 Mini-Spiders never fire on the same ms
+                        std::this_thread::sleep_for(std::chrono::milliseconds(r * 130 + s * 45));
+                        DomainSquad& sq = *squads[s];
+                        int idle_ticks = 0;
+
+                        while (spider_running_.load() && total_crawled.load() < max_pages) {
+                            FrontierCandidate next_cand;
+                            bool got_work = false;
+                            {
+                                std::lock_guard<std::mutex> slk(sq.mu);
+                                if (!sq.team_queue.empty()) {
+                                    next_cand = std::move(sq.team_queue.front());
+                                    sq.team_queue.pop_front();
+                                    got_work = true;
+                                }
+                            }
+
+                            // Only Captain (r == 0) claims a fresh domain or refills from global TRES frontier
+                            if (!got_work && r == 0) {
+                                if (claim_domain_for_squad(sq)) {
+                                    std::lock_guard<std::mutex> slk(sq.mu);
+                                    if (!sq.team_queue.empty()) {
+                                        next_cand = std::move(sq.team_queue.front());
+                                        sq.team_queue.pop_front();
+                                        got_work = true;
+                                    }
+                                }
+                            }
+
+                            if (!got_work) {
+                                ++idle_ticks;
+                                if (idle_ticks > 25 && frontier_.queued_count() == 0) break;
+                                std::this_thread::sleep_for(std::chrono::milliseconds(120));
+                                continue;
+                            }
+
+                            idle_ticks = 0;
+                            ++spider_active_workers_;
+                            process_one_candidate(sq, s, r, next_cand);
+                            --spider_active_workers_;
+                        }
+                    });
                 }
             }
-            if (crawled > 0) {
-                recompute_polite_schedule(last_budget_R_, last_host_cap_Rh_);
-                index_.save_snapshot(snapshot_path());
+
+            for (auto& t : all_threads) {
+                if (t.joinable()) t.join();
             }
+            flush_tokri(true);
+            append_spider_log("[SQUAD COMPLETE] Indexed batch saved cleanly to index.mouse & corpus.jsonl.");
             spider_running_.store(false);
         });
     }
@@ -237,6 +389,9 @@ private:
     // Autonomous Background Spider state
     std::thread spider_thread_;
     std::atomic<bool> spider_running_{false};
+    std::atomic<uint32_t> spider_captains_{5};
+    std::atomic<uint32_t> spider_minis_{3};
+    std::atomic<uint32_t> spider_active_workers_{0};
     std::atomic<uint32_t> spider_pages_indexed_{0};
     std::atomic<uint32_t> spider_robots_blocked_{0};
     mutable std::mutex log_mu_;
@@ -641,6 +796,9 @@ private:
             }
             json::Value out = json::Object{};
             out["running"] = spider_running_.load();
+            out["captains"] = static_cast<int64_t>(spider_captains_.load());
+            out["minis_per_captain"] = static_cast<int64_t>(spider_minis_.load());
+            out["active_workers"] = static_cast<int64_t>(spider_active_workers_.load());
             out["pages_indexed"] = static_cast<int64_t>(spider_pages_indexed_.load());
             out["robots_blocked"] = static_cast<int64_t>(spider_robots_blocked_.load());
             out["frontier_queued"] = static_cast<int64_t>(frontier_.queued_count());
@@ -661,8 +819,9 @@ private:
         if (req.method == "POST" && req.path == "/api/spider/start") {
             auto j = json::parse(req.body);
             size_t max_pages = static_cast<size_t>(std::clamp<int64_t>(j.get("max_pages").as_int(100), 1, 100000));
-            size_t max_leaf = static_cast<size_t>(std::clamp<int64_t>(j.get("max_per_leaf").as_int(3), 1, 50));
-            start_spider(max_pages, max_leaf);
+            size_t captains = static_cast<size_t>(std::clamp<int64_t>(j.get("captains").as_int(5), 1, 12));
+            size_t minis = static_cast<size_t>(std::clamp<int64_t>(j.get("minis").as_int(3), 0, 6));
+            start_spider(max_pages, captains, minis);
             resp.body = "{\"ok\":true,\"running\":true}";
             return resp;
         }

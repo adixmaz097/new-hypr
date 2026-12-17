@@ -94,6 +94,12 @@ public:
         return assigned_id;
     }
 
+    // Batch ("Tokri") commit: rebuilds BMP blocks + PageRank + QAMA once after N deferred inserts
+    void flush_rebuild() {
+        std::unique_lock lock(mu_);
+        rebuild_unlocked();
+    }
+
     size_t upsert_batch(std::vector<Document> batch) {
         std::unique_lock lock(mu_);
         size_t inserted = 0;

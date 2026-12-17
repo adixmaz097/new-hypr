@@ -157,6 +157,83 @@ public:
         return out;
     }
 
+    bool mark_seen(const std::string& url) {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (url.empty() || seen_urls_.count(url)) return false;
+        seen_urls_.insert(url);
+        return true;
+    }
+
+    // Pop up to `max_items` URLs matching a specific host (used by Captain to refill its 3 Mini-Spiders!)
+    std::vector<FrontierCandidate> pop_for_host(const std::string& target_host, size_t max_items) {
+        std::lock_guard<std::mutex> lk(mu_);
+        std::vector<FrontierCandidate> out;
+        if (target_host.empty() || max_items == 0 || total_queued_ == 0) return out;
+
+        std::vector<TreeNode*> leaves;
+        collect_leaves(root_.get(), leaves);
+        std::sort(leaves.begin(), leaves.end(), [](const TreeNode* a, const TreeNode* b) {
+            return a->mean_reward() > b->mean_reward();
+        });
+
+        for (TreeNode* leaf : leaves) {
+            if (out.size() >= max_items) break;
+            auto it = leaf->items.begin();
+            while (it != leaf->items.end() && out.size() < max_items) {
+                if (it->host == target_host) {
+                    out.push_back(std::move(*it));
+                    it = leaf->items.erase(it);
+                    --total_queued_;
+                } else {
+                    ++it;
+                }
+            }
+        }
+        return out;
+    }
+
+    // Claim the highest-reward host NOT in `busy_hosts` and pop up to `max_items` for that Captain Squad!
+    std::vector<FrontierCandidate> pop_unclaimed_host(const std::unordered_set<std::string>& busy_hosts,
+                                                      size_t max_items,
+                                                      std::string& claimed_host_out) {
+        std::lock_guard<std::mutex> lk(mu_);
+        claimed_host_out.clear();
+        std::vector<FrontierCandidate> out;
+        if (max_items == 0 || total_queued_ == 0) return out;
+
+        std::vector<TreeNode*> leaves;
+        collect_leaves(root_.get(), leaves);
+        std::sort(leaves.begin(), leaves.end(), [](const TreeNode* a, const TreeNode* b) {
+            return a->mean_reward() > b->mean_reward();
+        });
+
+        for (TreeNode* leaf : leaves) {
+            for (const auto& item : leaf->items) {
+                if (!item.host.empty() && !busy_hosts.count(item.host)) {
+                    claimed_host_out = item.host;
+                    break;
+                }
+            }
+            if (!claimed_host_out.empty()) break;
+        }
+        if (claimed_host_out.empty()) return out;
+
+        for (TreeNode* leaf : leaves) {
+            if (out.size() >= max_items) break;
+            auto it = leaf->items.begin();
+            while (it != leaf->items.end() && out.size() < max_items) {
+                if (it->host == claimed_host_out) {
+                    out.push_back(std::move(*it));
+                    it = leaf->items.erase(it);
+                    --total_queued_;
+                } else {
+                    ++it;
+                }
+            }
+        }
+        return out;
+    }
+
     size_t queued_count() const {
         std::lock_guard<std::mutex> lk(mu_);
         return total_queued_;
