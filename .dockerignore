@@ -1,0 +1,9 @@
+.git
+.gitignore
+data
+build
+mouse
+mouse.exe
+test_mouse
+test_mouse.exe
+*.o

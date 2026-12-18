@@ -1,0 +1,7 @@
+/mouse
+/test_mouse
+*.exe
+*.o
+/data/
+/build/
+cmake-build-*/

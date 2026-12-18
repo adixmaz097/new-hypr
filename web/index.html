@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🐭 Mouse — Web &amp; AI Search</title>
+  <link rel="search" type="application/opensearchdescription+xml" title="Mouse Search" href="/opensearch.xml" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f8f9fa;
+      --card: #ffffff;
+      --border: #dfe1e5;
+      --border-soft: #ebebef;
+      --text: #202124;
+      --muted: #5f6368;
+      --snippet: #4d5156;
+      --link: #1a0dab;
+      --link-visited: #681da8;
+      --accent: #1a73e8;
+      --accent-soft: #e8f0fe;
+      --ai-bg: linear-gradient(135deg, #f0f6ff 0%, #f6f2ff 100%);
+      --ai-border: #d2e3fc;
+      --green: #188038;
+      --amber: #d97706;
+      --red: #d93025;
+      --shadow-bar: 0 1px 6px rgba(32, 33, 36, 0.14);
+      --shadow-bar-hover: 0 2px 10px rgba(32, 33, 36, 0.22);
+    }
+
+    [data-theme="dark"] {
+      --bg: #202124;
+      --surface: #303134;
+      --card: #292a2d;
+      --border: #3c4043;
+      --border-soft: #35363a;
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --snippet: #bdc1c6;
+      --link: #8ab4f8;
+      --link-visited: #c58af9;
+      --accent: #8ab4f8;
+      --accent-soft: rgba(138, 180, 248, 0.16);
+      --ai-bg: linear-gradient(135deg, #252b3b 0%, #2d263b 100%);
+      --ai-border: #3f4e6e;
+      --green: #81c995;
+      --amber: #fdd663;
+      --red: #f28b82;
+      --shadow-bar: 0 1px 6px rgba(0, 0, 0, 0.45);
+      --shadow-bar-hover: 0 3px 12px rgba(0, 0, 0, 0.65);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a { color: var(--link); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ================= HOME HERO VIEW (GOOGLE STYLE) ================= */
+    #home-view {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    body.serp-active #home-view { display: none; }
+    body:not(.serp-active) #serp-shell { display: none; }
+
+    .home-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      font-size: 13px;
+    }
+    .home-nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+    .nav-link {
+      color: var(--text);
+      cursor: pointer;
+      font-size: 13px;
+      opacity: 0.88;
+    }
+    .nav-link:hover { opacity: 1; text-decoration: underline; }
+
+    .theme-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .home-center {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0 20px 90px;
+    }
+
+    .mouse-logo-hero {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 28px;
+      user-select: none;
+    }
+    .mouse-logo-hero .emoji {
+      font-size: 62px;
+      line-height: 1;
+      filter: drop-shadow(0 3px 6px rgba(0,0,0,0.08));
+    }
+    .mouse-wordmark {
+      font-size: 68px;
+      font-weight: 700;
+      letter-spacing: -2px;
+      line-height: 1;
+    }
+    .mw-m { color: #4285f4; }
+    .mw-o { color: #ea4335; }
+    .mw-u { color: #fbbc05; }
+    .mw-s { color: #4285f4; }
+    .mw-e { color: #34a853; }
+
+    .hero-search-wrap {
+      width: 100%;
+      max-width: 620px;
+      position: relative;
+    }
+
+    .g-search-pill {
+      display: flex;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 14px 4px 18px;
+      height: 48px;
+      box-shadow: var(--shadow-bar);
+      transition: box-shadow 0.16s, border-color 0.16s;
+    }
+    .g-search-pill:hover, .g-search-pill:focus-within {
+      box-shadow: var(--shadow-bar-hover);
+      border-color: transparent;
+    }
+    [data-theme="dark"] .g-search-pill { background: var(--surface); }
+
+    .g-search-icon {
+      color: var(--muted);
+      font-size: 16px;
+      margin-right: 12px;
+      display: flex;
+      align-items: center;
+    }
+    .g-search-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 16px;
+    }
+    .g-clear-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 18px;
+      cursor: pointer;
+      padding: 0 8px;
+      display: none;
+    }
+    .ai-pill-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      user-select: none;
+      transition: 0.15s;
+    }
+    .ai-pill-toggle.on {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .hero-buttons {
+      display: flex;
+      gap: 12px;
+      margin-top: 26px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .g-btn {
+      background: var(--surface);
+      border: 1px solid transparent;
+      color: var(--text);
+      padding: 9px 18px;
+      font-size: 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .g-btn:hover {
+      border-color: var(--border);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+    .g-btn-ai {
+      color: var(--accent);
+      border-color: var(--ai-border);
+      background: var(--accent-soft);
+      font-weight: 500;
+    }
+
+    .hero-chips {
+      margin-top: 24px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 650px;
+    }
+    .chip {
+      font-size: 12px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); color: var(--accent); }
+
+    .home-footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border-soft);
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* ================= AUTOCOMPLETE DROPDOWN ================= */
+    .suggest-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      right: 0;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow-bar-hover);
+      z-index: 60;
+      display: none;
+      overflow: hidden;
+    }
+    .suggest-item {
+      padding: 9px 18px;
+      font-size: 14px;
+      cursor: pointer;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .suggest-item:hover { background: var(--surface); }
+
+    /* ================= STICKY GOOGLE SERP HEADER ================= */
+    .serp-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 16px 24px 0;
+    }
+    .serp-top-row {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .serp-logo {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+      text-decoration: none !important;
+    }
+    .serp-logo .emoji { font-size: 28px; }
+    .serp-logo .word {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.8px;
+    }
+
+    .serp-bar-wrap {
+      flex: 1;
+      max-width: 660px;
+      min-width: 260px;
+      position: relative;
+    }
+
+    .serp-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .stat-pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .stat-pill strong { color: var(--green); }
+
+    .serp-tabs {
+      display: flex;
+      gap: 22px;
+      margin-top: 14px;
+      padding-left: 132px;
+      overflow-x: auto;
+    }
+    @media (max-width: 860px) { .serp-tabs { padding-left: 0; } }
+
+    .serp-tab {
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 0 4px 10px;
+      font-size: 14px;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .serp-tab:hover { color: var(--text); }
+    .serp-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* ================= SEARCH TOOLS DRAWER ================= */
+    .tools-drawer {
+      display: none;
+      padding: 10px 24px 10px 156px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-soft);
+      font-size: 12px;
+      color: var(--muted);
+      gap: 16px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .tools-drawer.open { display: flex; }
+    @media (max-width: 860px) { .tools-drawer { padding-left: 24px; } }
+
+    /* ================= MAIN SERP CONTAINER ================= */
+    .pane { display: none; padding: 20px 24px 48px; }
+    .pane.active { display: block; }
+
+    .serp-columns {
+      display: grid;
+      grid-template-columns: minmax(0, 680px) 260px;
+      gap: 44px;
+      margin-left: 132px;
+    }
+    @media (max-width: 1060px) {
+      .serp-columns { grid-template-columns: 1fr; margin-left: 0; }
+    }
+
+    .serp-meta-line {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .dym-banner {
+      margin-bottom: 14px;
+      font-size: 15px;
+      color: var(--red);
+      display: none;
+    }
+    .dym-banner a { font-weight: 600; font-style: italic; cursor: pointer; }
+
+    /* ================= GOOGLE AI OVERVIEW CARD ================= */
+    .ai-overview-card {
+      background: var(--ai-bg);
+      border: 1px solid var(--ai-border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      margin-bottom: 26px;
+    }
+    .ai-overview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .ai-overview-body {
+      font-size: 15px;
+      color: var(--text);
+      white-space: pre-line;
+      line-height: 1.65;
+    }
+    .cite-pill {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      margin: 0 2px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      text-decoration: none !important;
+    }
+    .ai-sources-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--ai-border);
+    }
+    .ai-src-chip {
+      min-width: 175px;
+      max-width: 210px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      text-decoration: none !important;
+      color: var(--text);
+    }
+    .ai-src-chip .src-title {
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--link);
+    }
+    .ai-src-chip .src-host { color: var(--muted); font-size: 11px; }
+
+    /* ================= AUTHENTIC GOOGLE RESULT ITEM ================= */
+    .g-hit {
+      margin-bottom: 26px;
+    }
+    .g-hit-site {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+    .g-favicon {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+      text-transform: uppercase;
+    }
+    .g-site-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .g-site-name {
+      font-size: 14px;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    .g-breadcrumb {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 540px;
+    }
+    .g-title {
+      display: inline-block;
+      font-size: 20px;
+      font-weight: 400;
+      color: var(--link);
+      line-height: 1.3;
+      margin: 2px 0 4px;
+    }
+    .g-title:visited { color: var(--link-visited); }
+    .g-snippet {
+      font-size: 14px;
+      color: var(--snippet);
+      line-height: 1.58;
+    }
+    .g-hit-footer {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 5px;
+      font-size: 11px;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .micro-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 1px 4px;
+    }
+    .micro-btn:hover { color: var(--accent); text-decoration: underline; }
+
+    /* ================= FACETS SIDEBAR ================= */
+    .facet-panel {
+      border-left: 1px solid var(--border-soft);
+      padding-left: 20px;
+      height: fit-content;
+    }
+    @media (max-width: 1060px) { .facet-panel { border-left: none; padding-left: 0; } }
+    .facet-group { margin-bottom: 16px; }
+    .facet-heading {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .facet-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 3px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .facet-row:hover { background: var(--surface); color: var(--accent); }
+
+    /* ================= WIDE ADMIN / API CARDS ================= */
+    .wide-wrap { max-width: 1180px; margin: 0 auto; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h3 { font-size: 16px; margin-bottom: 4px; }
+    .card .sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+
+    input[type="text"], input[type="number"], input[type="password"], textarea, select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-danger {
+      background: rgba(217, 48, 37, 0.1);
+      color: var(--red);
+      border: 1px solid var(--red);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.peer { color: var(--accent); border-color: var(--ai-border); background: var(--accent-soft); }
+
+    pre.code-box, .log-box {
+      background: #16181d;
+      color: #d1d5db;
+      border-radius: 8px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      overflow-x: auto;
+      max-height: 220px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border-soft); }
+    th { color: var(--muted); font-weight: 600; }
+
+    .img-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .img-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--card);
+    }
+    .img-thumb {
+      height: 130px;
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+    }
+    .img-thumb img { max-width: 100%; max-height: 114px; object-fit: contain; }
+    .img-info { padding: 10px; font-size: 12px; }
+
+    .bar-row { display: grid; grid-template-columns: 95px 1fr 52px; gap: 8px; align-items: center; font-size: 12px; margin-bottom: 5px; }
+    .bar-track { height: 7px; background: var(--surface); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--accent); }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 100;
+    }
+    .modal-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      max-width: 780px; width: 100%; max-height: 82vh; overflow-y: auto; padding: 20px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 1. MODERN GOOGLE-STYLE HOME HERO ==================== -->
+  <div id="home-view">
+    <nav class="home-nav">
+      <div class="home-nav-links">
+        <span id="home-stat-text" style="color:var(--muted);">🐭 Loading engine...</span>
+      </div>
+      <div class="home-nav-links">
+        <span class="nav-link" onclick="openSerpTab('ai')">✨ AI Search</span>
+        <span class="nav-link" onclick="openSerpTab('images')">Images</span>
+        <span class="nav-link" onclick="openSerpTab('api')">Startup API</span>
+        <span class="nav-link" onclick="openSerpTab('spider')">Spider &amp; Admin</span>
+        <button class="theme-btn" onclick="toggleTheme()" id="theme-btn-home">🌙 Dark</button>
+      </div>
+    </nav>
+
+    <div class="home-center">
+      <div class="mouse-logo-hero">
+        <span class="emoji">🐭</span>
+        <span class="mouse-wordmark"><span class="mw-m">M</span><span class="mw-o">o</span><span class="mw-u">u</span><span class="mw-s">s</span><span class="mw-e">e</span></span>
+      </div>
+
+      <div class="hero-search-wrap">
+        <div class="g-search-pill">
+          <span class="g-search-icon">🔍</span>
+          <input id="home-q" class="g-search-input" type="text" autocomplete="off"
+                 placeholder="Search the web or ask Mouse AI..."
+                 oninput="syncInputs('home');onQueryInput('home')"
+                 onkeydown="if(event.key==='Enter'){closeSuggest();triggerFromHome(false);}" />
+          <button id="home-clear" class="g-clear-btn" onclick="clearQuery()">✕</button>
+          <span id="home-ai-pill" class="ai-pill-toggle on" onclick="toggleAiOverviewPref()" title="Show Grounded AI Overview above web results">✨ AI</span>
+        </div>
+        <div id="suggest-home" class="suggest-dropdown"></div>
+      </div>
+
+      <div class="hero-buttons">
+        <button class="g-btn" onclick="triggerFromHome(false)">Mouse Search</button>
+        <button class="g-btn g-btn-ai" onclick="triggerFromHome(true)">✨ AI Overview Search</button>
+      </div>
+
+      <div class="hero-chips">
+        <span class="chip" onclick="quickSearch('block max pruning sparse retrieval')">block max pruning sparse retrieval</span>
+        <span class="chip" onclick="quickSearch('matryoshka 2-bit quantization')">matryoshka 2-bit quantization</span>
+        <span class="chip" onclick="quickSearch('decentralized peer bloom search')">decentralized peer bloom search</span>
+        <span class="chip" onclick="quickSearch('halka aur tez search lang:hi')">Hinglish (lang:hi)</span>
+      </div>
+    </div>
+
+    <footer class="home-footer">
+      <div>🐭 <strong>Mouse</strong> C++20 Search Engine &amp; Startup AI Search Platform</div>
+      <div style="display:flex;gap:16px;">
+        <a href="/opensearch.xml" target="_blank">Add to Browser (OpenSearch)</a>
+        <span style="cursor:pointer;" onclick="openSerpTab('api')">Developers &amp; MCP</span>
+        <span style="cursor:pointer;" onclick="openSerpTab('spider')">Spider Queue</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== 2. GOOGLE-STYLE SERP & PLATFORM SHELL ==================== -->
+  <div id="serp-shell">
+    <header class="serp-header">
+      <div class="serp-top-row">
+        <a class="serp-logo" onclick="goHomeHero()" title="Back to Mouse Home">
+          <span class="emoji">🐭</span>
+          <span class="word"><span class="mw-m">M</span><span class="mw-o">o</span><span class="mw-u">u</span><span class="mw-s">s</span><span class="mw-e">e</span></span>
+        </a>
+
+        <div class="serp-bar-wrap">
+          <div class="g-search-pill" style="height:44px;">
+            <input id="q" class="g-search-input" type="text" autocomplete="off"
+                   placeholder="Search Mouse or ask a question..."
+                   oninput="syncInputs('serp');onQueryInput('serp')"
+                   onkeydown="if(event.key==='Enter'){closeSuggest();executeActiveSearch();}" />
+            <button id="serp-clear" class="g-clear-btn" onclick="clearQuery()" style="display:inline;">✕</button>
+            <button style="background:none;border:none;cursor:pointer;font-size:16px;padding:0 6px;" onclick="closeSuggest();executeActiveSearch()" title="Search">🔍</button>
+          </div>
+          <div id="suggest-box" class="suggest-dropdown"></div>
+        </div>
+
+        <div class="serp-right">
+          <span class="stat-pill">RAM: <strong id="hdr-rss">-- MB</strong></span>
+          <span class="stat-pill">Docs: <strong id="hdr-docs">--</strong></span>
+          <button class="theme-btn" onclick="toggleToolsDrawer()">⚙️ Tools</button>
+          <button class="theme-btn" onclick="toggleTheme()" id="theme-btn-serp">🌙</button>
+        </div>
+      </div>
+
+      <div class="serp-tabs">
+        <button class="serp-tab active" id="tabbtn-all" onclick="switchPane('all')">🔍 All</button>
+        <button class="serp-tab" id="tabbtn-ai" onclick="switchPane('ai')">✨ AI Mode</button>
+        <button class="serp-tab" id="tabbtn-images" onclick="switchPane('images')">🖼️ Images</button>
+        <button class="serp-tab" id="tabbtn-api" onclick="switchPane('api')">🚀 Startup API</button>
+        <button class="serp-tab" id="tabbtn-spider" onclick="switchPane('spider')">🕷️ Spider &amp; Engine</button>
+      </div>
+    </header>
+
+    <!-- Collapsible Search Ranking Knobs (Google "Tools" bar) -->
+    <div id="tools-drawer" class="tools-drawer">
+      <label>BMP &alpha;: <strong id="lbl-alpha">1.00</strong>
+        <input id="alpha" type="range" min="0.5" max="1.0" step="0.05" value="1.0"
+               oninput="document.getElementById('lbl-alpha').textContent=Number(this.value).toFixed(2)" style="vertical-align:middle;width:80px;" />
+      </label>
+      <label>BMP &beta;: <strong id="lbl-beta">1.00</strong>
+        <input id="beta" type="range" min="0.4" max="1.0" step="0.1" value="1.0"
+               oninput="document.getElementById('lbl-beta').textContent=Number(this.value).toFixed(2)" style="vertical-align:middle;width:80px;" />
+      </label>
+      <label>MRL:
+        <select id="mrl_dims" style="padding:3px 6px;font-size:12px;">
+          <option value="32">32-dim</option>
+          <option value="64">64-dim</option>
+          <option value="128" selected>128-dim</option>
+        </select>
+      </label>
+      <label><input id="chk-sem" type="checkbox" checked /> QAMA Semantic</label>
+      <label><input id="chk-p2p" type="checkbox" checked /> P2P Federation</label>
+      <label><input id="chk-spam" type="checkbox" checked /> DGA Spam Gate</label>
+      <label><input id="chk-ai-overview" type="checkbox" checked onchange="syncAiToggle()" /> ✨ Show AI Overview</label>
+    </div>
+
+    <!-- ==================== PANE 1: GOOGLE WEB SERP + AI OVERVIEW ==================== -->
+    <section id="pane-all" class="pane active">
+      <div class="serp-columns">
+        <div>
+          <div id="diag-bar" class="serp-meta-line">Ready to search.</div>
+          <div id="dym-banner" class="dym-banner"></div>
+
+          <!-- Google AI Overview Box -->
+          <div id="serp-ai-box" class="ai-overview-card" style="display:none;">
+            <div class="ai-overview-head">
+              <span>✨ Mouse AI Overview</span>
+              <span id="serp-ai-meta" style="font-weight:400;font-size:11px;color:var(--muted);"></span>
+            </div>
+            <div id="serp-ai-answer" class="ai-overview-body"></div>
+            <div id="serp-ai-sources" class="ai-sources-strip"></div>
+          </div>
+
+          <!-- Classic Clean Google Results -->
+          <div id="results"></div>
+        </div>
+
+        <aside class="facet-panel" id="facets-panel">
+          <div class="facet-heading">Refine Results</div>
+          <div style="font-size:12px;color:var(--muted);">Search to filter by domain, filetype, or language.</div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== PANE 2: DEEP AI SEARCH MODE ==================== -->
+    <section id="pane-ai" class="pane">
+      <div class="wide-wrap" style="max-width:860px;">
+        <div class="ai-overview-card">
+          <div class="ai-overview-head">
+            <span>🐭 ✨ Mouse AI Grounded Answer (Hybrid BMP + VectorDB RRF)</span>
+            <span id="deep-ai-meta" style="font-size:11px;color:var(--muted);"></span>
+          </div>
+          <div id="deep-ai-answer" class="ai-overview-body">Ask any question in the search bar above to synthesize a citation-backed answer from indexed web pages &amp; connected VectorDB.</div>
+        </div>
+
+        <div class="card" style="margin-bottom:18px;">
+          <h3>🌐 Live URL On-Demand Fetch + AI Search (Self-Growing Index)</h3>
+          <p class="sub">Optional: Paste a live URL to fetch, clean into Markdown, auto-save into Mouse, and include in your AI answer right now.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="ai-live-url" type="text" style="flex:1;" placeholder="https://example.com/article (optional live fallback URL)" />
+            <button class="btn" onclick="runDeepAiSearch()">✨ Ask Mouse AI</button>
+          </div>
+        </div>
+
+        <h3 style="font-size:15px;margin-bottom:10px;">Retrieved Clean Markdown Chunks (LLM Context)</h3>
+        <div id="deep-ai-chunks"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PANE 3: IMAGES ==================== -->
+    <section id="pane-images" class="pane">
+      <div class="wide-wrap">
+        <div id="img-meta" class="serp-meta-line"></div>
+        <div id="img-results" class="img-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PANE 4: STARTUP AI API & VECTORDB CONSOLE ==================== -->
+    <section id="pane-api" class="pane">
+      <div class="wide-wrap">
+        <div class="grid-2">
+          <div class="card">
+            <h3>🔑 Startup API Keys &amp; Rate Limiter (<code>/v1/*</code> &amp; <code>/mcp</code>)</h3>
+            <p class="sub">Issue <code>mse_live_...</code> keys so startups, AI agents, Cursor &amp; LangChain apps can use your Mouse AI Web Search API.</p>
+            <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+              <input id="key-startup-name" type="text" placeholder="Startup / App Name (e.g. AcmeAI)" style="flex:1;" />
+              <input id="key-rpm" type="number" value="120" style="width:82px;" title="Requests per minute" />
+              <button class="btn" onclick="createStartupKey()">+ Create API Key</button>
+            </div>
+            <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-bottom:10px;">
+              <input id="chk-req-apikey" type="checkbox" onchange="toggleRequireApiKey()" />
+              Enforce <code>Bearer mse_live_...</code> on <code>/v1/search</code>, <code>/v1/extract</code>, <code>/v1/answer</code> &amp; <code>/mcp</code>
+            </label>
+            <div id="created-key-banner" style="font-size:12px;color:var(--green);margin-bottom:8px;word-break:break-all;"></div>
+            <table>
+              <thead><tr><th>Startup</th><th>API Key</th><th>RPM</th><th>Used</th><th></th></tr></thead>
+              <tbody id="apikeys-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <h3>🧠 Hybrid <code>custom_own</code> VectorDB &amp; LLM Bridge</h3>
+            <p class="sub">Connect your custom VectorDB for Reciprocal Rank Fusion (RRF) and optional Ollama / vLLM / OpenAI chat endpoint.</p>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <label style="font-size:12px;color:var(--muted);">Custom VectorDB Search URL (<code>POST {"query","top_k"}</code>):</label>
+              <input id="cfg-vectordb" type="text" placeholder="http://127.0.0.1:8765/search (leave blank for standalone mode)" />
+              <label style="font-size:12px;color:var(--muted);">Optional LLM Chat Completions URL (Ollama / vLLM / OpenAI):</label>
+              <input id="cfg-llm-url" type="text" placeholder="http://127.0.0.1:11434/v1/chat/completions (blank = fast offline MMR synthesis)" />
+              <div style="display:flex;gap:8px;">
+                <input id="cfg-llm-model" type="text" value="qwen2.5:7b" placeholder="Model name" style="flex:1;" />
+                <input id="cfg-llm-key" type="password" placeholder="LLM API Key (optional)" style="flex:1;" />
+              </div>
+              <button class="btn" onclick="saveAiBridgeConfig()">Save Hybrid AI Config</button>
+              <div id="ai-cfg-status" style="font-size:12px;color:var(--green);"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px;">
+          <h3>⚡ Quick Integration Snippets for Startups (REST API + MCP Server + VectorDB Sync)</h3>
+          <p class="sub">Drop-in replacement for Tavily / Exa / Firecrawl, plus native Model Context Protocol (<code>/mcp</code>) for Cursor &amp; Claude Desktop.</p>
+          <div class="grid-2">
+            <div>
+              <strong style="font-size:12px;">1. Startup AI Search API (<code>POST /v1/search</code>):</strong>
+              <pre class="code-box" id="snippet-curl">curl -X POST http://localhost:8080/v1/search \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer mse_live_YOUR_KEY" \
+  -d '{"query": "block max pruning sparse retrieval", "max_results": 5, "include_answer": true}'</pre>
+            </div>
+            <div>
+              <strong style="font-size:12px;">2. Cursor / Claude MCP Server + VectorDB Chunk Feed:</strong>
+              <pre class="code-box">// MCP Endpoint (JSON-RPC 2.0 tools: mouse_web_search, mouse_extract_url):
+POST http://localhost:8080/mcp
+
+// Clean URL-to-Markdown Extractor:
+POST http://localhost:8080/v1/extract  {"url": "https://example.com"}
+
+// Incremental Chunk Stream for your custom_own VectorDB:
+GET  http://localhost:8080/v1/export/chunks?since_id=0&amp;limit=200</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PANE 5: SPIDER, CONNECTORS, P2P & ENGINE ==================== -->
+    <section id="pane-spider" class="pane">
+      <div class="wide-wrap">
+        <div class="grid-2">
+          <!-- Spider Card (Preserves 4-Bot Single-Thread + Multi-Thread Selector!) -->
+          <div class="card">
+            <h3>🕷️ Captain + Mini-Spiders Squad (Crash-Safe WAL + Persistent Frontier)</h3>
+            <p class="sub"><strong>Single-Thread (4 Bots: 1 Captain + 3 Mini)</strong> or <strong>Multi-Thread (20/40 Bots)</strong>. Auto-saves <code>index.mouse</code>, <code>wal.jsonl</code>, <code>frontier.mouse</code> &amp; <code>corpus.jsonl</code>.</p>
+            <div style="margin-bottom:10px;">
+              <select id="spider-mode" onchange="onSpiderModeChange()" style="width:100%;">
+                <option value="single_4" selected>Single-Thread Mode — 4 Spider Bots (1 Captain + 3 Mini, Ultra-Safe)</option>
+                <option value="multi_20">Multi-Thread Safe — 20 Spider Bots (5 Captains &times; 4, Airtel Broadband)</option>
+                <option value="multi_40">Multi-Thread Turbo — 40 Spider Bots (10 Captains &times; 4, Night Crawl)</option>
+                <option value="custom">Custom Squad Mode — Manual Captains &amp; Mini-Spiders</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap;">
+              <label style="font-size:12px;color:var(--muted);">Max pages:</label>
+              <input id="spider-max" type="number" value="500" min="1" max="100000" style="width:88px;" />
+              <label style="font-size:12px;color:var(--muted);">Captains:</label>
+              <input id="spider-captains" type="number" value="1" min="1" max="12" style="width:56px;" disabled oninput="updateBotPoolHint()" />
+              <label style="font-size:12px;color:var(--muted);">Mini/Capt:</label>
+              <input id="spider-minis" type="number" value="3" min="0" max="6" style="width:54px;" disabled oninput="updateBotPoolHint()" />
+              <span id="spider-pool-badge" class="badge peer">Pool: 4 Bots</span>
+              <button class="btn" onclick="startSpider()">Start Spider</button>
+              <button class="btn-danger" onclick="stopSpider()">Stop</button>
+            </div>
+            <div id="spider-stats" style="font-size:12px;color:var(--green);margin-bottom:8px;"></div>
+            <div id="spider-logs" class="log-box">Spider idle — pick Single-Thread (4 Bots) or Multi-Thread (20/40 Bots) and click Start Spider.</div>
+            <h4 style="font-size:13px;margin:12px 0 6px;">TRES Tree-Frontier Leaves (Persisted to <code>frontier.mouse</code>)</h4>
+            <table>
+              <thead><tr><th>Leaf</th><th>URLs</th><th>Mean Reward</th><th>Representative URL</th></tr></thead>
+              <tbody id="frontier-tbody"></tbody>
+            </table>
+          </div>
+
+          <!-- Connectors Card -->
+          <div class="card">
+            <h3>📂 Universal Connectors: Seed URLs / Folder / PDF &amp; DOCX / FTP / SMB / Wiki</h3>
+            <p class="sub">Queue seed websites, index local folders (<code>.pdf</code>, <code>.docx</code>, <code>.xlsx</code>, <code>.pptx</code>, <code>.md</code>, <code>.cpp</code>), <code>ftp://</code>, <code>smb://</code>, Sitemaps &amp; Feeds.</p>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <select id="idx-mode" onchange="onIdxModeChange()">
+                <option value="seed_urls">Add Seed Websites List to Spider Queue (1 URL per line)</option>
+                <option value="local_dir" selected>Local Folder Indexer (.pdf, .docx, .xlsx, .pptx, .odt, .md, .cpp, .html)</option>
+                <option value="ftp">FTP Intranet Server Crawler (ftp://[user:pass@]host[:port]/path)</option>
+                <option value="smb">SMB / Windows UNC Network Share (smb://server/share or \\server\share)</option>
+                <option value="crawl_url">Crawl Live Web / PDF / DOCX URL (HTTP/HTTPS + robots.txt)</option>
+                <option value="sitemap">Import sitemap.xml into TRES Frontier</option>
+                <option value="rss">Import RSS 2.0 / Atom XML Feed</option>
+                <option value="mediawiki">Import MediaWiki XML Dump (&lt;page&gt;&lt;revision&gt;)</option>
+                <option value="oaipmh">Import OAI-PMH Academic Archive XML</option>
+                <option value="custom">Submit Custom Page / Test Spam Gate</option>
+              </select>
+              <input id="idx-url" type="text" placeholder="Local directory path or URL" value="include/mouse" />
+              <input id="idx-title" type="text" placeholder="Document Title (for Custom mode)" style="display:none;" />
+              <textarea id="idx-body" rows="4" placeholder="Paste seed URLs or XML payload" style="display:none;"></textarea>
+              <button class="btn" onclick="submitIndex()">Run Connector &amp; Save Atomic Snapshot</button>
+              <div id="idx-status" style="font-size:12px;color:var(--green);"></div>
+            </div>
+
+            <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-soft);">
+              <h4 style="font-size:13px;margin-bottom:6px;">PoliteBinaryLambdaCrawl Scheduler (SIGIR'19)</h4>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <label style="font-size:12px;color:var(--muted);">Budget R:</label>
+                <input id="sched-r" type="number" step="0.5" value="12.0" style="width:72px;" />
+                <label style="font-size:12px;color:var(--muted);">Host Cap R_h:</label>
+                <input id="sched-rh" type="number" step="0.5" value="2.5" style="width:72px;" />
+                <button class="btn-secondary" onclick="runSchedule()">Re-Optimize</button>
+              </div>
+              <div id="sched-result" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- P2P + Engine Diagnostics Row -->
+        <div class="grid-2" style="margin-top:18px;">
+          <div class="card">
+            <h3>🌐 MINERVA + Proof P2P Mesh &amp; Gossip Discovery</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+              <label style="font-size:12px;"><input id="chk-intranet" type="checkbox" onchange="toggleIntranet()" /> Intranet-Only Mode</label>
+              <button class="btn-secondary" onclick="loadPeers()">Sync Gossip</button>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+              <input id="peer-host" type="text" value="127.0.0.1" style="flex:1;" placeholder="Peer Host / IP" />
+              <input id="peer-port" type="number" value="9081" style="width:92px;" placeholder="Port" />
+              <button class="btn" onclick="addPeer()">Connect</button>
+            </div>
+            <div id="p2p-savings" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
+            <table>
+              <thead><tr><th>Peer</th><th>Endpoint</th><th>Docs</th><th>RTT</th><th>Overlap</th><th>Status</th></tr></thead>
+              <tbody id="peers-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <h3>⚡ Memory Footprint, Proxy Auto-Indexer, Admin Lock &amp; DGA Gates</h3>
+            <div id="ram-summary" style="font-size:13px;margin-bottom:12px;"></div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+              <span style="font-size:12px;color:var(--muted);">Proxy Port:</span>
+              <input id="proxy-port" type="number" value="8088" style="width:82px;" />
+              <button class="btn-secondary" onclick="toggleProxy(true)">Start Proxy</button>
+              <button class="btn-danger" onclick="toggleProxy(false)">Stop</button>
+              <span id="proxy-status" style="font-size:11px;color:var(--muted);"></span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+              <input id="admin-token-in" type="password" placeholder="Admin token X-Mouse-Token (blank = unlock)" style="flex:1;" />
+              <button class="btn-secondary" onclick="applyAdminToken()">Apply</button>
+              <span id="auth-status" style="font-size:11px;color:var(--muted);"></span>
+            </div>
+            <p class="sub" id="dga-sub" style="margin-bottom:6px;">DGA 4-Bit Zero-MAC Spam Circuit</p>
+            <div id="dga-bars"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:18px;">
+          <h3>📚 Local Corpus Sample, Link-Graph PageRank &amp; Recrawl Rates</h3>
+          <table>
+            <thead><tr><th>ID</th><th>Title</th><th>Host</th><th>Type</th><th>PageRank</th><th>Recrawl p_i</th><th>DGA Spam</th></tr></thead>
+            <tbody id="docs-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- HTCache Snapshot Modal -->
+  <div id="doc-modal" class="modal-backdrop" onclick="if(event.target===this)this.style.display='none'">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h3 id="modal-title" style="font-size:17px;"></h3>
+        <button class="btn-secondary" onclick="document.getElementById('doc-modal').style.display='none'">Close</button>
+      </div>
+      <div id="modal-meta" style="font-size:12px;color:var(--muted);margin-bottom:12px;"></div>
+      <div id="modal-body" style="font-size:14px;white-space:pre-wrap;background:var(--surface);padding:14px;border-radius:8px;"></div>
+    </div>
+  </div>
+
+  <script>
+    let adminToken = localStorage.getItem('mouse_admin_token') || '';
+    let suggestTimer = null;
+    let spiderPollTimer = null;
+    let currentPane = 'all';
+
+    function apiHeaders(extra = {}) {
+      const h = Object.assign({}, extra);
+      if (adminToken) h['X-Mouse-Token'] = adminToken;
+      return h;
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, c => ({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+      }[c]));
+    }
+    function escAttr(s) { return String(s || '').replace(/'/g, "\\'"); }
+
+    /* ================= THEME & NAVIGATION ================= */
+    function applyTheme(t) {
+      document.documentElement.setAttribute('data-theme', t);
+      localStorage.setItem('mouse_theme', t);
+      const lbl = (t === 'dark') ? '☀️ Light' : '🌙 Dark';
+      const b1 = document.getElementById('theme-btn-home');
+      const b2 = document.getElementById('theme-btn-serp');
+      if (b1) b1.textContent = lbl;
+      if (b2) b2.textContent = (t === 'dark') ? '☀️' : '🌙';
+    }
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme') || 'light';
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
+    }
+
+    function toggleAiOverviewPref() {
+      const chk = document.getElementById('chk-ai-overview');
+      chk.checked = !chk.checked;
+      syncAiToggle();
+    }
+    function syncAiToggle() {
+      const on = document.getElementById('chk-ai-overview').checked;
+      const pill = document.getElementById('home-ai-pill');
+      if (pill) pill.classList.toggle('on', on);
+    }
+
+    function syncInputs(source) {
+      const hq = document.getElementById('home-q');
+      const sq = document.getElementById('q');
+      if (source === 'home') sq.value = hq.value;
+      else hq.value = sq.value;
+      document.getElementById('home-clear').style.display = hq.value ? 'inline' : 'none';
+    }
+
+    function clearQuery() {
+      document.getElementById('home-q').value = '';
+      document.getElementById('q').value = '';
+      document.getElementById('home-clear').style.display = 'none';
+      closeSuggest();
+    }
+
+    function goHomeHero() {
+      document.body.classList.remove('serp-active');
+      document.getElementById('home-q').focus();
+    }
+
+    function openSerpTab(pane) {
+      document.body.classList.add('serp-active');
+      switchPane(pane);
+    }
+
+    function triggerFromHome(forceAiPane) {
+      const val = document.getElementById('home-q').value.trim();
+      document.getElementById('q').value = val || 'block max pruning sparse retrieval';
+      document.getElementById('home-q').value = document.getElementById('q').value;
+      document.body.classList.add('serp-active');
+      if (forceAiPane) {
+        switchPane('ai');
+      } else {
+        switchPane('all');
+      }
+    }
+
+    function quickSearch(q) {
+      document.getElementById('home-q').value = q;
+      document.getElementById('q').value = q;
+      document.body.classList.add('serp-active');
+      switchPane('all');
+    }
+
+    function switchPane(name) {
+      currentPane = name;
+      document.querySelectorAll('.pane').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.serp-tab').forEach(el => el.classList.remove('active'));
+      const p = document.getElementById('pane-' + name);
+      const b = document.getElementById('tabbtn-' + name);
+      if (p) p.classList.add('active');
+      if (b) b.classList.add('active');
+
+      if (name === 'all') runSearch();
+      if (name === 'ai') runDeepAiSearch();
+      if (name === 'images') runImageSearch();
+      if (name === 'api') { loadAiBridgeConfig(); loadStartupKeys(); }
+      if (name === 'spider') { loadStats(); loadSpiderStatus(); loadFrontier(); loadPeers(); }
+    }
+
+    function executeActiveSearch() {
+      if (currentPane === 'images') runImageSearch();
+      else if (currentPane === 'ai') runDeepAiSearch();
+      else switchPane('all');
+    }
+
+    function toggleToolsDrawer() {
+      document.getElementById('tools-drawer').classList.toggle('open');
+    }
+
+    /* ================= AUTOCOMPLETE ================= */
+    function closeSuggest() {
+      document.getElementById('suggest-box').style.display = 'none';
+      document.getElementById('suggest-home').style.display = 'none';
+    }
+
+    function onQueryInput(where) {
+      clearTimeout(suggestTimer);
+      const q = document.getElementById(where === 'home' ? 'home-q' : 'q').value.trim();
+      if (q.length < 2) { closeSuggest(); return; }
+      suggestTimer = setTimeout(async () => {
+        try {
+          const res = await fetch('/api/suggest?q=' + encodeURIComponent(q));
+          const d = await res.json();
+          const box = document.getElementById(where === 'home' ? 'suggest-home' : 'suggest-box');
+          if (!d.suggestions || !d.suggestions.length) { box.style.display = 'none'; return; }
+          box.innerHTML = d.suggestions.map(s =>
+            `<div class="suggest-item" onclick="pickSuggest('${escAttr(s)}')">🔍 <span>${esc(s)}</span></div>`
+          ).join('');
+          box.style.display = 'block';
+        } catch (_) {}
+      }, 110);
+    }
+
+    function pickSuggest(val) {
+      document.getElementById('q').value = val;
+      document.getElementById('home-q').value = val;
+      closeSuggest();
+      document.body.classList.add('serp-active');
+      executeActiveSearch();
+    }
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.hero-search-wrap') && !e.target.closest('.serp-bar-wrap')) closeSuggest();
+    });
+
+    /* ================= GOOGLE SERP HELPERS ================= */
+    function formatBreadcrumb(url) {
+      try {
+        const u = new URL(url);
+        const parts = u.pathname.split('/').filter(Boolean).slice(0, 3);
+        return u.origin + (parts.length ? ' › ' + parts.join(' › ') : '');
+      } catch (_) { return url; }
+    }
+
+    function highlightTerms(text, query) {
+      let safe = esc(text);
+      const words = String(query || '').toLowerCase().split(/\s+/).filter(w => w.length >= 3 && !w.includes(':'));
+      for (const w of words.slice(0, 6)) {
+        const re = new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+        safe = safe.replace(re, '<strong>$1</strong>');
+      }
+      return safe;
+    }
+
+    function formatCitationsHtml(answerText, sources) {
+      return esc(answerText).replace(/\[(\d+)\]/g, (m, num) => {
+        const idx = Number(num) - 1;
+        const src = (sources && sources[idx]) ? sources[idx] : null;
+        if (!src) return m;
+        return `<a class="cite-pill" href="${esc(src.url)}" target="_blank" rel="noopener" title="${esc(src.title)}">[${num}]</a>`;
+      });
+    }
+
+    /* ================= WEB SEARCH + AI OVERVIEW ================= */
+    function setQuery(q) {
+      document.getElementById('q').value = q;
+      document.getElementById('home-q').value = q;
+      document.body.classList.add('serp-active');
+      switchPane('all');
+    }
+
+    async function runSearch() {
+      const q = document.getElementById('q').value.trim();
+      if (!q) return;
+      const alpha = document.getElementById('alpha').value;
+      const beta = document.getElementById('beta').value;
+      const mrl = document.getElementById('mrl_dims').value;
+      const sem = document.getElementById('chk-sem').checked ? '1' : '0';
+      const p2p = document.getElementById('chk-p2p').checked ? '1' : '0';
+      const spam = document.getElementById('chk-spam').checked ? '1' : '0';
+      const wantAi = document.getElementById('chk-ai-overview').checked;
+
+      const url = `/api/search?q=${encodeURIComponent(q)}&alpha=${alpha}&beta=${beta}&mrl_dims=${mrl}&semantic=${sem}&p2p=${p2p}&spam_filter=${spam}&k=14`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const d = data.diagnostics;
+
+      document.getElementById('diag-bar').innerHTML =
+        `About <strong>${data.count}</strong> results (${(d.total_latency_us / 1000).toFixed(2)} ms &middot; BMP ${d.evaluated_blocks}/${d.total_blocks} blocks &middot; Peers ${d.peers_contacted}/${d.peers_known})`;
+
+      const dym = document.getElementById('dym-banner');
+      if (d.did_you_mean) {
+        dym.style.display = 'block';
+        dym.innerHTML = `Did you mean: <a onclick="setQuery('${escAttr(d.did_you_mean)}')">${esc(d.did_you_mean)}</a>`;
+      } else {
+        dym.style.display = 'none';
+      }
+
+      renderFacets(d.facets || {});
+
+      const container = document.getElementById('results');
+      if (!data.hits || data.hits.length === 0) {
+        container.innerHTML = `<div class="card"><p style="color:var(--muted);">No matching pages found for <strong>${esc(q)}</strong>. Try crawling more sites in the Spider tab or using ✨ AI Mode with a live URL.</p></div>`;
+      } else {
+        container.innerHTML = data.hits.map(h => {
+          const initial = (h.host || 'w')[0];
+          const isLocal = h.origin_peer && h.origin_peer.includes('(local)');
+          return `
+            <article class="g-hit">
+              <div class="g-hit-site">
+                <div class="g-favicon">${esc(initial)}</div>
+                <div class="g-site-meta">
+                  <span class="g-site-name">${esc(h.host || 'local')}</span>
+                  <span class="g-breadcrumb">${esc(formatBreadcrumb(h.url))}</span>
+                </div>
+              </div>
+              <a class="g-title" href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title || h.url)}</a>
+              <p class="g-snippet">${highlightTerms(h.snippet, q)}</p>
+              <div class="g-hit-footer">
+                <span>PR ${(h.pagerank || 1).toFixed(2)}</span>
+                <span>&middot; ${esc(h.filetype)}</span>
+                <span>&middot; ${esc(h.origin_peer)}</span>
+                ${h.is_spam ? `<span style="color:var(--red);">&middot; SPAM</span>` : ''}
+                ${isLocal ? `
+                  <button class="micro-btn" onclick="openDocCache(${h.doc_id})">Cached</button>
+                  <button class="micro-btn" onclick="curateDoc(${h.doc_id}, 1, false)">&#9650; Boost (${h.user_boost})</button>
+                  <button class="micro-btn" onclick="curateDoc(${h.doc_id}, 0, true)">${h.bookmarked ? '&#9733; Saved' : '&#9734; Save'}</button>
+                ` : ''}
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      // Fetch Grounded AI Overview in parallel if toggled ON
+      const aiBox = document.getElementById('serp-ai-box');
+      if (wantAi && data.hits && data.hits.length > 0) {
+        try {
+          const aiRes = await fetch('/v1/search', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ query: q, max_results: 4, include_answer: true })
+          });
+          const aiData = await aiRes.json();
+          if (aiData.ok && aiData.answer) {
+            aiBox.style.display = 'block';
+            document.getElementById('serp-ai-meta').textContent =
+              `${aiData.answer_mode === 'llm_grounded' ? 'LLM Grounded' : 'Extractive Grounded'} · ${aiData.latency_ms.toFixed(1)} ms${aiData.vectordb_hybrid_active ? ' · VectorDB RRF' : ''}`;
+            document.getElementById('serp-ai-answer').innerHTML = formatCitationsHtml(aiData.answer, aiData.results);
+            document.getElementById('serp-ai-sources').innerHTML = (aiData.results || []).map((r, i) => `
+              <a class="ai-src-chip" href="${esc(r.url)}" target="_blank" rel="noopener">
+                <div class="src-title">[${i + 1}] ${esc(r.title || r.host)}</div>
+                <div class="src-host">${esc(r.host)} &middot; ~${r.tokens} tok</div>
+              </a>
+            `).join('');
+          } else {
+            aiBox.style.display = 'none';
+          }
+        } catch (_) { aiBox.style.display = 'none'; }
+      } else {
+        aiBox.style.display = 'none';
+      }
+    }
+
+    function renderFacets(facets) {
+      const renderGroup = (title, prefix, list) => {
+        if (!list || !list.length) return '';
+        return `<div class="facet-group"><div class="facet-heading">${title}</div>` +
+          list.map(f => `<div class="facet-row" onclick="applyFacet('${prefix}${escAttr(f.key)}')"><span>${esc(f.key)}</span><span>${f.count}</span></div>`).join('') +
+          `</div>`;
+      };
+      document.getElementById('facets-panel').innerHTML =
+        renderGroup('Sites', 'site:', facets.hosts) +
+        renderGroup('Filetypes', 'filetype:', facets.filetypes) +
+        renderGroup('Languages', 'lang:', facets.langs);
+    }
+
+    function applyFacet(tok) {
+      const cur = document.getElementById('q').value.trim();
+      if (!cur.includes(tok)) setQuery(cur + ' ' + tok);
+    }
+
+    /* ================= DEEP AI SEARCH MODE ================= */
+    async function runDeepAiSearch() {
+      const q = document.getElementById('q').value.trim() || 'block max pruning sparse retrieval';
+      const liveUrl = document.getElementById('ai-live-url').value.trim();
+      document.getElementById('deep-ai-answer').textContent = 'Synthesizing grounded answer...';
+
+      const payload = { query: q, max_results: 6, include_answer: true };
+      if (liveUrl) payload.live_urls = [liveUrl];
+
+      const res = await fetch('/v1/search', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const d = await res.json();
+      if (!d.ok) {
+        document.getElementById('deep-ai-answer').textContent = 'Error: ' + (d.error || 'Request failed (check API key settings)');
+        return;
+      }
+      document.getElementById('deep-ai-meta').textContent =
+        `${d.answer_mode} · ${d.latency_ms.toFixed(1)} ms · ${(d.results || []).length} chunks${d.vectordb_hybrid_active ? ' · VectorDB RRF Active' : ''}`;
+      document.getElementById('deep-ai-answer').innerHTML = formatCitationsHtml(d.answer || '', d.results || []);
+
+      document.getElementById('deep-ai-chunks').innerHTML = (d.results || []).map(r => `
+        <div class="card" style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+            <a href="${esc(r.url)}" target="_blank" style="font-weight:600;">[${r.citation}] ${esc(r.title || r.url)}</a>
+            <span class="badge">Chunk ${esc(r.chunk_id)} &middot; ~${r.tokens} tokens &middot; RRF ${r.rrf_score.toFixed(4)}</span>
+          </div>
+          <div style="font-size:13px;color:var(--snippet);">${esc(r.content)}</div>
+        </div>
+      `).join('');
+      if (liveUrl) { document.getElementById('ai-live-url').value = ''; loadStats(); }
+    }
+
+    /* ================= IMAGE SEARCH ================= */
+    async function runImageSearch() {
+      const q = document.getElementById('q').value.trim();
+      const p2p = document.getElementById('chk-p2p').checked ? '1' : '0';
+      const res = await fetch(`/api/images?q=${encodeURIComponent(q)}&p2p=${p2p}`);
+      const d = await res.json();
+      document.getElementById('img-meta').innerHTML = `Found <strong>${d.count}</strong> images`;
+      const grid = document.getElementById('img-results');
+      if (!d.images || !d.images.length) {
+        grid.innerHTML = `<div class="card"><p style="color:var(--muted);">No matching images.</p></div>`;
+        return;
+      }
+      grid.innerHTML = d.images.map(im => `
+        <div class="img-card">
+          <div class="img-thumb">
+            <img src="${esc(im.image_url)}" alt="${esc(im.alt)}"
+                 onerror="this.style.display='none';this.parentElement.innerHTML='<span style=&quot;font-size:12px;color:var(--muted);&quot;>🖼️ ${esc(im.alt || 'Image')}</span>';" />
+          </div>
+          <div class="img-info">
+            <div style="font-weight:600;margin-bottom:3px;">${esc(im.alt || im.page_title)}</div>
+            <a href="${esc(im.page_url)}" target="_blank">${esc(im.host)}</a>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    /* ================= STARTUP API KEYS & HYBRID AI CONFIG ================= */
+    async function loadStartupKeys() {
+      const res = await fetch('/api/apikeys');
+      const d = await res.json();
+      document.getElementById('chk-req-apikey').checked = !!d.require_auth;
+      const tb = document.getElementById('apikeys-tbody');
+      const activeKeys = (d.keys || []).filter(k => k.active);
+      tb.innerHTML = activeKeys.length ? activeKeys.map(k => `
+        <tr>
+          <td><strong>${esc(k.startup_name)}</strong></td>
+          <td><code>${esc(k.key.slice(0, 16))}...</code></td>
+          <td>${k.rpm_limit}/min</td>
+          <td>${k.requests_used}</td>
+          <td><button class="btn-danger" style="padding:3px 8px;" onclick="revokeStartupKey('${escAttr(k.key)}')">Revoke</button></td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" style="color:var(--muted);">No startup keys created yet — open local dev access active.</td></tr>`;
+    }
+
+    async function createStartupKey() {
+      const name = document.getElementById('key-startup-name').value.trim() || 'Startup App';
+      const rpm = Number(document.getElementById('key-rpm').value) || 120;
+      const res = await fetch('/api/apikeys', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type':'application/json'}),
+        body: JSON.stringify({ action: 'create', startup_name: name, rpm_limit: rpm })
+      });
+      if (res.status === 401) { alert('Admin token locked — enter X-Mouse-Token in Spider & Engine tab.'); return; }
+      const d = await res.json();
+      if (d.ok) {
+        document.getElementById('created-key-banner').textContent = `New API Key Created (copy now): ${d.key}`;
+        document.getElementById('snippet-curl').textContent =
+`curl -X POST ${location.origin}/v1/search \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer ${d.key}" \\
+  -d '{"query": "block max pruning sparse retrieval", "max_results": 5, "include_answer": true}'`;
+        loadStartupKeys();
+      }
+    }
+
+    async function revokeStartupKey(key) {
+      await fetch('/api/apikeys', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type':'application/json'}),
+        body: JSON.stringify({ action: 'revoke', key })
+      });
+      loadStartupKeys();
+    }
+
+    async function toggleRequireApiKey() {
+      const req = document.getElementById('chk-req-apikey').checked;
+      await fetch('/api/apikeys', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type':'application/json'}),
+        body: JSON.stringify({ action: 'set_require_auth', require_auth: req })
+      });
+      loadStartupKeys();
+    }
+
+    async function loadAiBridgeConfig() {
+      const res = await fetch('/api/ai/config');
+      const d = await res.json();
+      document.getElementById('cfg-vectordb').value = d.vectordb_url || '';
+      document.getElementById('cfg-llm-url').value = d.llm_endpoint || '';
+      document.getElementById('cfg-llm-model').value = d.llm_model || 'qwen2.5:7b';
+    }
+
+    async function saveAiBridgeConfig() {
+      const payload = {
+        vectordb_url: document.getElementById('cfg-vectordb').value.trim(),
+        llm_endpoint: document.getElementById('cfg-llm-url').value.trim(),
+        llm_model: document.getElementById('cfg-llm-model').value.trim() || 'qwen2.5:7b',
+        llm_api_key: document.getElementById('cfg-llm-key').value || '***keep***'
+      };
+      const res = await fetch('/api/ai/config', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type':'application/json'}),
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 401) { alert('Admin token locked.'); return; }
+      document.getElementById('ai-cfg-status').textContent = 'Saved Hybrid VectorDB & LLM configuration!';
+    }
+
+    /* ================= HTCACHE, CURATE, SPIDER, P2P & ENGINE ================= */
+    async function openDocCache(id) {
+      const res = await fetch('/api/doc?id=' + id);
+      const d = await res.json();
+      document.getElementById('modal-title').textContent = d.title;
+      document.getElementById('modal-meta').textContent =
+        `${d.url} | ${d.filetype} | PageRank: ${d.pagerank.toFixed(2)} | DGA Spam: ${d.dga_spam_score.toFixed(2)}`;
+      document.getElementById('modal-body').textContent = d.body;
+      document.getElementById('doc-modal').style.display = 'flex';
+    }
+
+    async function curateDoc(id, delta, toggleBm) {
+      const res = await fetch('/api/curate', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ doc_id: id, boost_delta: delta, toggle_bookmark: toggleBm })
+      });
+      if (res.status === 401) { alert('Admin token required.'); return; }
+      runSearch();
+    }
+
+    function updateBotPoolHint() {
+      const cap = Math.max(1, Math.min(12, Number(document.getElementById('spider-captains').value) || 1));
+      const minRaw = Number(document.getElementById('spider-minis').value);
+      const min = isNaN(minRaw) ? 3 : Math.max(0, Math.min(6, minRaw));
+      const badge = document.getElementById('spider-pool-badge');
+      if (badge) badge.textContent = `Pool: ${cap * (1 + min)} Bots`;
+    }
+
+    function onSpiderModeChange() {
+      const mode = document.getElementById('spider-mode').value;
+      const capEl = document.getElementById('spider-captains');
+      const minEl = document.getElementById('spider-minis');
+      if (mode === 'single_4') { capEl.value = 1; minEl.value = 3; capEl.disabled = true; minEl.disabled = true; }
+      else if (mode === 'multi_20') { capEl.value = 5; minEl.value = 3; capEl.disabled = true; minEl.disabled = true; }
+      else if (mode === 'multi_40') { capEl.value = 10; minEl.value = 3; capEl.disabled = true; minEl.disabled = true; }
+      else { capEl.disabled = false; minEl.disabled = false; }
+      updateBotPoolHint();
+    }
+
+    async function startSpider() {
+      const mode = document.getElementById('spider-mode').value;
+      const maxPages = Number(document.getElementById('spider-max').value) || 50;
+      const captains = Number(document.getElementById('spider-captains').value) || 1;
+      const minis = Number(document.getElementById('spider-minis').value);
+      const res = await fetch('/api/spider/start', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ mode, max_pages: maxPages, captains, minis: isNaN(minis) ? 3 : minis })
+      });
+      if (res.status === 401) { alert('Admin token required.'); return; }
+      loadSpiderStatus();
+      clearInterval(spiderPollTimer);
+      spiderPollTimer = setInterval(async () => {
+        const running = await loadSpiderStatus();
+        if (!running) {
+          clearInterval(spiderPollTimer);
+          loadFrontier();
+          loadStats();
+        }
+      }, 900);
+    }
+
+    async function stopSpider() {
+      await fetch('/api/spider/stop', { method: 'POST', headers: apiHeaders({'Content-Type':'application/json'}), body: '{}' });
+      loadSpiderStatus();
+    }
+
+    async function loadSpiderStatus() {
+      const res = await fetch('/api/spider/status');
+      const d = await res.json();
+      const cap = d.captains || 1;
+      const min = (d.minis_per_captain !== undefined) ? d.minis_per_captain : 3;
+      const maxPool = d.total_bot_pool || (cap * (1 + min));
+      const modeLbl = (d.spider_mode || 'single_4').toUpperCase();
+      document.getElementById('spider-stats').textContent =
+        `Status: ${d.running ? 'RUNNING' : 'IDLE'} [${modeLbl}] (${d.active_workers||0}/${maxPool} Bots = ${cap} Capt × [1+${min} Mini]) | Pages Indexed: ${d.pages_indexed} | robots.txt: ${d.robots_blocked} | Frontier: ${d.frontier_queued}`;
+      if (d.logs && d.logs.length) document.getElementById('spider-logs').textContent = d.logs.join('\n');
+      return d.running;
+    }
+
+    async function loadFrontier() {
+      const res = await fetch('/api/frontier');
+      const d = await res.json();
+      document.getElementById('frontier-tbody').innerHTML = (d.leaves || []).slice(0, 12).map(l => `
+        <tr><td>#${l.leaf_id}</td><td>${l.url_count}</td><td>${l.mean_reward.toFixed(3)}</td>
+        <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(l.sample_url)}</td></tr>
+      `).join('');
+    }
+
+    function onIdxModeChange() {
+      const m = document.getElementById('idx-mode').value;
+      const urlEl = document.getElementById('idx-url');
+      const titleEl = document.getElementById('idx-title');
+      const bodyEl = document.getElementById('idx-body');
+      titleEl.style.display = (m === 'custom') ? 'block' : 'none';
+      urlEl.style.display = (m === 'seed_urls') ? 'none' : 'block';
+      bodyEl.style.display = (m === 'local_dir' || m === 'ftp' || m === 'smb' || m === 'crawl_url') ? 'none' : 'block';
+      if (m === 'seed_urls') {
+        bodyEl.value = `https://en.wikipedia.org/wiki/Search_engine\nhttps://cppreference.com\nhttps://github.com/pisa-engine/BMP`;
+      } else if (m === 'local_dir') {
+        urlEl.value = 'include/mouse';
+      } else if (m === 'crawl_url') {
+        urlEl.value = 'https://github.com/pisa-engine/BMP';
+      }
+    }
+
+    async function submitIndex() {
+      const mode = document.getElementById('idx-mode').value;
+      const urlOrPath = document.getElementById('idx-url').value;
+      const title = document.getElementById('idx-title').value;
+      const body = document.getElementById('idx-body').value;
+      const res = await fetch('/api/index', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ mode, url: urlOrPath, path: urlOrPath, title, body, rss_xml: body })
+      });
+      const d = await res.json();
+      const st = document.getElementById('idx-status');
+      if (!d.ok) { st.style.color = 'var(--red)'; st.textContent = 'Error: ' + (d.error || 'Failed'); return; }
+      st.style.color = 'var(--green)';
+      st.textContent = d.queued_urls !== undefined ? `Queued ${d.queued_urls} URLs into persistent Frontier!`
+                     : d.imported_count !== undefined ? `Indexed ${d.imported_count} documents!`
+                     : `Indexed Document #${d.doc_id}!`;
+      loadStats(); loadFrontier();
+    }
+
+    async function runSchedule() {
+      const R = Number(document.getElementById('sched-r').value);
+      const Rh = Number(document.getElementById('sched-rh').value);
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: apiHeaders({'Content-Type': 'application/json'}),
+        body: JSON.stringify({ budget_R: R, host_cap_Rh: Rh })
+      });
+      const d = await res.json();
+      document.getElementById('sched-result').innerHTML =
+        `Converged in <strong>${d.iterations}</strong> iterations | Optimal Freshness: <strong style="color:var(--green);">${d.optimal_freshness.toFixed(2)}</strong>`;
+      loadStats();
+    }
+
+    async function loadPeers() {
+      const res = await fetch('/api/peers');
+      const d = await res.json();
+      document.getElementById('chk-intranet').checked = d.intranet_only;
+      const pct = d.cumulative_bytes_naive > 0
+        ? (100 * (1 - d.cumulative_bytes_sent / d.cumulative_bytes_naive)).toFixed(1) : '0.0';
+      document.getElementById('p2p-savings').innerHTML =
+        `Wire: <strong>${d.cumulative_bytes_sent} B</strong> vs Naive ${d.cumulative_bytes_naive} B (<strong>${pct}% saved</strong>)`;
+      document.getElementById('peers-tbody').innerHTML = (d.peers || []).map(p => `
+        <tr><td><strong>${esc(p.peer_id)}</strong></td><td><code>${esc(p.host)}:${p.port}</code></td>
+        <td>${p.doc_count}</td><td>${p.last_rtt_us} &mu;s</td><td>${(p.overlap_with_local*100).toFixed(1)}%</td>
+        <td style="color:${p.online ? 'var(--green)' : 'var(--red)'};">${p.online ? 'ONLINE' : 'OFFLINE'}</td></tr>
+      `).join('');
+    }
+
+    async function addPeer() {
+      const host = document.getElementById('peer-host').value.trim();
+      const port = Number(document.getElementById('peer-port').value);
+      await fetch('/api/peers', { method: 'POST', headers: apiHeaders({'Content-Type': 'application/json'}), body: JSON.stringify({ host, port }) });
+      loadPeers();
+    }
+
+    async function toggleIntranet() {
+      const intra = document.getElementById('chk-intranet').checked;
+      await fetch('/api/mode', { method: 'POST', headers: apiHeaders({'Content-Type': 'application/json'}), body: JSON.stringify({ intranet_only: intra }) });
+      loadPeers();
+    }
+
+    async function toggleProxy(enable) {
+      const port = Number(document.getElementById('proxy-port').value) || 8088;
+      await fetch('/api/proxy', { method: 'POST', headers: apiHeaders({'Content-Type':'application/json'}), body: JSON.stringify({ enable, port }) });
+      loadStats();
+    }
+
+    async function applyAdminToken() {
+      const tok = document.getElementById('admin-token-in').value;
+      await fetch('/api/auth', { method: 'POST', headers: apiHeaders({'Content-Type':'application/json'}), body: JSON.stringify({ admin_token: tok }) });
+      adminToken = tok;
+      localStorage.setItem('mouse_admin_token', tok);
+      loadStats();
+    }
+
+    async function loadStats() {
+      const res = await fetch('/api/stats');
+      const d = await res.json();
+      document.getElementById('hdr-rss').textContent = `${d.rss_mb.toFixed(1)} MB`;
+      document.getElementById('hdr-docs').textContent = `${d.doc_count}`;
+      document.getElementById('home-stat-text').textContent =
+        `🐭 ${d.doc_count} pages indexed · ${d.frontier_queued} in frontier · ${d.rss_mb.toFixed(1)} MB RAM`;
+
+      document.getElementById('proxy-status').textContent = d.proxy_running ? `ACTIVE :${d.proxy_port}` : 'Stopped';
+      document.getElementById('auth-status').textContent = d.admin_locked ? 'LOCKED' : 'Unlocked';
+
+      const ratio = (d.yacy_reference_rss_mb / Math.max(0.5, d.rss_mb)).toFixed(0);
+      document.getElementById('ram-summary').innerHTML =
+        `Mouse RSS: <strong style="color:var(--green);">${d.rss_mb.toFixed(2)} MB</strong> vs YaCy ~600 MB (<strong>${ratio}&times; lighter</strong>) &middot; Vocab: <strong>${d.vocab_size}</strong> &middot; Dedup: <strong>${d.duplicates_skipped}</strong>`;
+
+      document.getElementById('dga-bars').innerHTML = (d.dga.operators || []).filter(o => o.count > 0).slice(0, 6).map(o => `
+        <div class="bar-row"><span>${esc(o.name)}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, o.pct * 2.5)}%"></div></div>
+        <span>${o.count}</span></div>
+      `).join('');
+
+      document.getElementById('docs-tbody').innerHTML = (d.documents || []).slice(0, 40).map(doc => `
+        <tr><td>#${doc.id}</td><td><a href="#" onclick="openDocCache(${doc.id});return false;">${esc(doc.title)}</a></td>
+        <td>${esc(doc.host)}</td><td>${esc(doc.filetype)}</td><td>${(doc.pagerank||1).toFixed(2)}</td>
+        <td>${doc.recrawl_rate.toFixed(2)}</td><td>${doc.is_spam ? 'SPAM' : 'CLEAN'}</td></tr>
+      `).join('');
+    }
+
+    // Boot: support ?q=... deep-link from OpenSearch OR start on clean Google-style Home Hero!
+    (function init() {
+      const savedTheme = localStorage.getItem('mouse_theme') || 'light';
+      applyTheme(savedTheme);
+      loadStats();
+      const params = new URLSearchParams(location.search);
+      const urlQ = params.get('q');
+      if (urlQ) {
+        document.getElementById('q').value = urlQ;
+        document.getElementById('home-q').value = urlQ;
+        document.body.classList.add('serp-active');
+        runSearch();
+      }
+    })();
+  </script>
+</body>
+</html>
